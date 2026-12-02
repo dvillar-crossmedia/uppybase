@@ -60,7 +60,7 @@ Every variable in `.env` is passed to the app, so the settings in [`.env.example
 | `POSTGRES_PASSWORD` | The database password. Set once; the database keeps the first value. |
 | `UPPYBASE_IMAGE` | The image to run (default `ghcr.io/uppybase/uppybase:latest`). |
 
-The database, Redis and driver settings are fixed in `compose.yaml`. The app speaks plain HTTP: put a reverse proxy such as Caddy or nginx in front of it for HTTPS.
+The database, Redis and driver settings are fixed in `compose.yaml`. The app speaks plain HTTP: put a reverse proxy such as Caddy or nginx in front of it for HTTPS. Then set `TRUSTED_PROXIES` in `.env` to the proxy's address or network (for example `172.16.0.0/12` for a proxy on the same Docker host, or `*` if the proxy overwrites `X-Forwarded-For`), so the app sees the real client address and generates `https://` links.
 
 Ping monitors use unprivileged ICMP sockets, so the containers run with every Linux capability dropped. `compose.yaml` sets `net.ipv4.ping_group_range` for this.
 

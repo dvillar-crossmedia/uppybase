@@ -4,6 +4,7 @@ import { Activity, LogOut, Monitor, Moon, Pause, Pencil, Play, Plus, Search, Sun
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { StatusDot } from '@/components/status-dot';
+import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 import type { MonitorKind, MonitorStatus } from '@/types';
@@ -31,6 +32,7 @@ export function CommandPalette() {
     );
     const { props } = usePage<PageProps>();
     const { choose } = useTheme();
+    const isAdmin = useIsAdmin();
 
     useEffect(() => {
         function toggle(event: KeyboardEvent) {
@@ -104,7 +106,7 @@ export function CommandPalette() {
                         {t('palette.empty')}
                     </Command.Empty>
 
-                    {current && (
+                    {isAdmin && current && (
                         <Group heading={t('palette.current')}>
                             <Item
                                 icon={Pencil}
@@ -152,9 +154,11 @@ export function CommandPalette() {
                     )}
 
                     <Group heading={t('palette.actions')}>
-                        <Item icon={Plus} onSelect={() => run(() => router.visit('/monitors/create'))}>
-                            {t('palette.newMonitor')}
-                        </Item>
+                        {isAdmin && (
+                            <Item icon={Plus} onSelect={() => run(() => router.visit('/monitors/create'))}>
+                                {t('palette.newMonitor')}
+                            </Item>
+                        )}
                         <Item icon={Activity} onSelect={() => run(() => router.visit('/'))}>
                             {t('palette.goToMonitors')}
                         </Item>

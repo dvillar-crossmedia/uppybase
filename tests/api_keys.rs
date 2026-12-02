@@ -7,11 +7,11 @@ async fn a_user_creates_a_key_and_sees_the_token_once(app: Application) -> larav
     let user = User::factory().create().await?;
 
     let response = app
-        .post("/api-keys")
+        .post("/settings/api-keys")
         .acting_as(&user)
         .json(json!({ "name": "Terraform" }))
         .await;
-    response.assert_redirect_to("/api-keys");
+    response.assert_redirect_to("/settings/api-keys");
 
     let key = ApiKey::query().first_or_fail().await?;
     assert_eq!(key.name, "Terraform");
@@ -19,11 +19,11 @@ async fn a_user_creates_a_key_and_sees_the_token_once(app: Application) -> larav
     assert_eq!(key.token_hash.len(), 64);
     assert!(key.token_prefix.starts_with("uppy_"));
 
-    app.get("/api-keys")
+    app.get("/settings/api-keys")
         .acting_as(&user)
         .await
         .assert_inertia()
-        .component("api-keys/Index")
+        .component("settings/ApiKeys")
         .has_count("keys", 1)
         .equals("keys.0.name", "Terraform")
         .missing("keys.0.token_hash");
@@ -42,9 +42,9 @@ async fn users_only_see_and_delete_their_own_keys(app: Application) -> laravel::
         token_prefix: "uppy_secre",
     })
     .await?;
-    let url = format!("/api-keys/{}", key.id);
+    let url = format!("/settings/api-keys/{}", key.id);
 
-    app.get("/api-keys")
+    app.get("/settings/api-keys")
         .acting_as(&other)
         .await
         .assert_inertia()
@@ -52,7 +52,10 @@ async fn users_only_see_and_delete_their_own_keys(app: Application) -> laravel::
     app.delete(&url).acting_as(&other).await.assert_not_found();
     app.assert_database_count("api_keys", 1).await;
 
-    app.delete(&url).acting_as(&owner).await.assert_redirect_to("/api-keys");
+    app.delete(&url)
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to("/settings/api-keys");
     app.assert_database_count("api_keys", 0).await;
 
     Ok(())
@@ -62,7 +65,7 @@ async fn users_only_see_and_delete_their_own_keys(app: Application) -> laravel::
 async fn guests_cannot_manage_keys(app: Application) -> laravel::Result<()> {
     User::factory().create().await?;
 
-    app.get("/api-keys").await.assert_redirect_to("/login");
+    app.get("/settings/api-keys").await.assert_redirect_to("/login");
 
     Ok(())
 }

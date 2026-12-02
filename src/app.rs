@@ -2,7 +2,8 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
 use crate::config::mail::Smtp;
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::config::proxies::Proxies;
+use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
 use crate::routes;
 use crate::support::smtp::SmtpTransport;
@@ -21,10 +22,15 @@ pub fn configure() -> ApplicationBuilder {
                 .channels(routes::channels::routes)
                 .health("/up");
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            let proxies = config.section::<Proxies>();
+
+            if !proxies.list().is_empty() {
+                middleware.trust_proxies(proxies.list());
+            }
+
             middleware.web(|web| {
-                web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware);
+                web.append(inertia::middleware(HandleInertiaRequests));
             });
         })
         .with_services(|app| {

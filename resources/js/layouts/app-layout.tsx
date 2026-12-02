@@ -1,11 +1,12 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { KeyRound, LogOut } from 'lucide-react';
+import { LogOut, Settings } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { CommandPalette } from '@/components/command-palette';
 import { Wordmark } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { Toaster } from '@/components/toaster';
+import { Toaster } from '@/components/ui/sonner';
+import { useFlashToast } from '@/hooks/use-flash-toast';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -15,18 +16,23 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useIsAdmin } from '@/hooks/use-is-admin';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { SharedProps } from '@/types';
 
 const navigation = [
-    { href: '/', label: t('nav.monitors'), section: '/monitors' },
-    { href: '/status-pages', label: t('nav.statusPages'), section: '/status-pages' },
-    { href: '/notifications', label: t('nav.notifications'), section: '/notifications' },
+    { href: '/', label: t('nav.monitors'), section: '/monitors', adminOnly: false },
+    { href: '/status-pages', label: t('nav.statusPages'), section: '/status-pages', adminOnly: true },
+    { href: '/notifications', label: t('nav.notifications'), section: '/notifications', adminOnly: true },
+    { href: '/settings', label: t('nav.settings'), section: '/settings', adminOnly: false },
 ];
 
 export function AppLayout({ children }: { children: ReactNode }) {
     const { url } = usePage();
+    const isAdmin = useIsAdmin();
+
+    useFlashToast();
 
     return (
         <div className="min-h-screen">
@@ -37,19 +43,21 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     </Link>
 
                     <nav className="flex items-center gap-1">
-                        {navigation.map((item) => (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                aria-current={isCurrent(url, item) ? 'page' : undefined}
-                                className={cn(
-                                    'rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-                                    isCurrent(url, item) && 'bg-accent text-foreground',
-                                )}
-                            >
-                                {item.label}
-                            </Link>
-                        ))}
+                        {navigation
+                            .filter((item) => isAdmin || !item.adminOnly)
+                            .map((item) => (
+                                <Link
+                                    key={item.href}
+                                    href={item.href}
+                                    aria-current={isCurrent(url, item) ? 'page' : undefined}
+                                    className={cn(
+                                        'rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+                                        isCurrent(url, item) && 'bg-accent text-foreground',
+                                    )}
+                                >
+                                    {item.label}
+                                </Link>
+                            ))}
                     </nav>
 
                     <div className="ml-auto flex items-center gap-1">
@@ -92,8 +100,8 @@ function AccountMenu() {
                     <span className="font-mono text-xs font-normal text-muted-foreground">{user.email}</span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => router.visit('/api-keys')}>
-                    <KeyRound /> {t('nav.apiKeys')}
+                <DropdownMenuItem onSelect={() => router.visit('/settings')}>
+                    <Settings /> {t('nav.settings')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => router.post('/logout')}>
                     <LogOut /> {t('nav.logout')}

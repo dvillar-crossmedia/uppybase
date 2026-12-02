@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { StatusDot, type DisplayStatus } from '@/components/status-dot';
 import { Button } from '@/components/ui/button';
 import { UptimeBar } from '@/components/uptime-bar';
+import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useLive } from '@/hooks/use-live';
 import { AppLayout } from '@/layouts/app-layout';
 import { formatDuration, formatRelative, formatUptime } from '@/lib/format';
@@ -19,6 +20,7 @@ const columns = 'grid items-center gap-x-6 md:grid-cols-[minmax(0,1.3fr)_minmax(
 
 export default function Index({ monitors }: Props) {
     useLive(['monitors']);
+    const isAdmin = useIsAdmin();
 
     return (
         <>
@@ -28,7 +30,7 @@ export default function Index({ monitors }: Props) {
                 <h1 className="text-2xl font-semibold tracking-tight">{t('monitors.title')}</h1>
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
                     {monitors.length > 0 && <StatusCounts monitors={monitors} />}
-                    <NewMonitorButton />
+                    {isAdmin && <NewMonitorButton />}
                 </div>
             </div>
 

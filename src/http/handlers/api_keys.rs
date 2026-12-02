@@ -20,7 +20,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .get()
         .await?;
 
-    Ok(inertia::render("api-keys/Index", props! { keys }))
+    Ok(inertia::render("settings/ApiKeys", props! { keys }))
 }
 
 pub async fn store(

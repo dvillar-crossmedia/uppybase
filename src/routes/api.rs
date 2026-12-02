@@ -6,6 +6,7 @@ use serde_json::json;
 use crate::http::guards::ApiKeys;
 use crate::http::handlers::api::{check_results, monitor_pauses, monitors};
 use crate::http::handlers::heartbeats;
+use crate::http::middleware::require_admin;
 
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
@@ -18,12 +19,16 @@ pub fn routes(route: &mut Router) {
         .middleware(Throttle::per_minute(120))
         .group(|route| {
             route.get("/monitors", monitors::index);
-            route.post("/monitors", monitors::store);
             route.get("/monitors/{monitor}", monitors::show);
-            route.put("/monitors/{monitor}", monitors::update);
-            route.delete("/monitors/{monitor}", monitors::destroy);
-            route.post("/monitors/{monitor}/pause", monitor_pauses::store);
-            route.delete("/monitors/{monitor}/pause", monitor_pauses::destroy);
             route.get("/monitors/{monitor}/results", check_results::index);
+
+            // A key acts as the person who made it, so a viewer's key can read but not change...
+            route.middleware(require_admin).group(|route| {
+                route.post("/monitors", monitors::store);
+                route.put("/monitors/{monitor}", monitors::update);
+                route.delete("/monitors/{monitor}", monitors::destroy);
+                route.post("/monitors/{monitor}/pause", monitor_pauses::store);
+                route.delete("/monitors/{monitor}/pause", monitor_pauses::destroy);
+            });
         });
 }

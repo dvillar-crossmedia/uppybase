@@ -5,7 +5,9 @@
         "logout": "Log out",
         "notifications": "Notifications",
         "statusPages": "Status pages",
-        "apiKeys": "API keys"
+        "apiKeys": "API keys",
+        "team": "Team",
+        "settings": "Settings"
     },
     "theme": {
         "label": "Theme",
@@ -27,6 +29,15 @@
             "description": "Create the admin account for this installation.",
             "name": "Name",
             "email": "Email",
+            "password": "Password",
+            "passwordHint": "At least 8 characters.",
+            "passwordConfirmation": "Confirm password",
+            "submit": "Create account"
+        },
+        "invitation": {
+            "title": "Join uppybase",
+            "description": "Create your account for {email}.",
+            "name": "Name",
             "password": "Password",
             "passwordHint": "At least 8 characters.",
             "passwordConfirmation": "Confirm password",
@@ -194,7 +205,12 @@
         "status_page_created": "{name} created",
         "status_page_updated": "{name} saved",
         "status_page_deleted": "{name} deleted",
-        "api_key_deleted": "{name} deleted"
+        "api_key_deleted": "{name} deleted",
+        "user_updated": "{name} updated",
+        "user_deleted": "{name} removed",
+        "invitation_revoked": "Invitation for {name} revoked",
+        "monitor_paused": "{name} is paused and will not be checked",
+        "monitor_resumed": "{name} resumed"
     },
     "notifications": {
         "title": "Notifications",
@@ -342,6 +358,46 @@
         "confirmDescription": "Anything using this key stops working immediately. This cannot be undone.",
         "confirm": "Delete",
         "cancel": "Cancel",
-        "example": "Example"
+        "example": "Example",
+        "new": "New key",
+        "createTitle": "New API key",
+        "createDescription": "Name the key after what will use it, so you can recognize it later.",
+        "copyExample": "Copy example"
+    },
+    "users": {
+        "title": "Team",
+        "description": "Admins manage everything. Viewers can see the dashboard but change nothing.",
+        "role": {
+            "admin": "Admin",
+            "viewer": "Viewer",
+            "label": "Role"
+        },
+        "you": "You",
+        "remove": "Remove",
+        "confirmTitle": "Remove {name}?",
+        "confirmDescription": "They lose access immediately and their API keys stop working. This cannot be undone.",
+        "confirm": "Remove",
+        "cancel": "Cancel",
+        "invite": {
+            "title": "Invite someone",
+            "email": "Email address",
+            "submit": "Create invite link",
+            "created": "Share this link with {email}. It works once and expires in 7 days.",
+            "copy": "Copy",
+            "copied": "Copied",
+            "open": "Invite",
+            "description": "They get a link to create their own account."
+        },
+        "invitations": {
+            "title": "Open invitations",
+            "expires": "Expires {time}",
+            "revoke": "Revoke"
+        }
+    },
+    "settings": {
+        "title": "Settings",
+        "team": "Team",
+        "apiKeys": "API keys",
+        "done": "Done"
     }
 }

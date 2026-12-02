@@ -8,6 +8,7 @@ import { Segmented } from '@/components/segmented';
 import { StatusDot, type DisplayStatus } from '@/components/status-dot';
 import { Button } from '@/components/ui/button';
 import { UptimeBar } from '@/components/uptime-bar';
+import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useLive } from '@/hooks/use-live';
 import { AppLayout } from '@/layouts/app-layout';
 import { formatCount, formatDateTime, formatDuration, formatRelative, formatUptime } from '@/lib/format';
@@ -27,6 +28,7 @@ export default function Show({ monitor, range, results }: Props) {
     useLive(['monitor', 'results']);
 
     const [hovered, setHovered] = useState<number | null>(null);
+    const isAdmin = useIsAdmin();
     const status: DisplayStatus = monitor.paused ? 'paused' : monitor.status;
     const uptime = formatUptime(monitor.uptime);
     const url = `/monitors/${monitor.id}`;
@@ -63,26 +65,28 @@ export default function Show({ monitor, range, results }: Props) {
                         {monitor.target && <span className="truncate">{monitor.target}</span>}
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                            router.visit(`${url}/pause`, {
-                                method: monitor.paused ? 'delete' : 'post',
-                                preserveScroll: true,
-                            })
-                        }
-                    >
-                        {monitor.paused ? <Play /> : <Pause />}
-                        {t(monitor.paused ? 'monitors.show.resume' : 'monitors.show.pause')}
-                    </Button>
-                    <Button variant="outline" size="sm" asChild>
-                        <Link href={`${url}/edit`}>
-                            <Pencil /> {t('monitors.show.edit')}
-                        </Link>
-                    </Button>
-                </div>
+                {isAdmin && (
+                    <div className="flex items-center gap-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                                router.visit(`${url}/pause`, {
+                                    method: monitor.paused ? 'delete' : 'post',
+                                    preserveScroll: true,
+                                })
+                            }
+                        >
+                            {monitor.paused ? <Play /> : <Pause />}
+                            {t(monitor.paused ? 'monitors.show.resume' : 'monitors.show.pause')}
+                        </Button>
+                        <Button variant="outline" size="sm" asChild>
+                            <Link href={`${url}/edit`}>
+                                <Pencil /> {t('monitors.show.edit')}
+                            </Link>
+                        </Button>
+                    </div>
+                )}
             </div>
 
             <dl className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

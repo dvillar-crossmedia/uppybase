@@ -1,7 +1,17 @@
+export type Role = 'admin' | 'viewer';
+
 export interface AuthUser {
     id: string;
     name: string;
     email: string;
+    role: Role;
+}
+
+export interface Invitation {
+    id: string;
+    email: string;
+    role: Role;
+    expires_at: string;
 }
 
 export interface SharedProps {
@@ -97,10 +107,10 @@ export interface ChannelFormData {
 }
 
 export interface Toast {
-    kind: 'success' | 'error';
+    kind: 'success' | 'info' | 'warning' | 'error';
     key: string;
     name: string;
-    detail?: string;
+    detail?: string | null;
 }
 
 export interface StatusPageSummary {
