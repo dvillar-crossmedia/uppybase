@@ -117,7 +117,7 @@ pub async fn update(mut monitor: Monitor, settings: MonitorSettings) -> laravel:
 pub async fn delete(monitor: Monitor) -> laravel::Result<()> {
     monitor.delete().await?;
 
-    tags::prune().await
+    Ok(())
 }
 
 async fn relate(
@@ -127,7 +127,6 @@ async fn relate(
 ) -> laravel::Result<()> {
     if let Some(choices) = tag_choices {
         monitor.tags().sync(&tags::resolve(choices).await?).await?;
-        tags::prune().await?;
     }
 
     // Ids of channels deleted while the form was open are dropped instead of failing the save...

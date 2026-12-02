@@ -169,8 +169,7 @@ async fn tags_and_alert_channels_round_trip(app: Application) -> laravel::Result
         .assert_json_path("tags.0.name", "eu")
         .assert_json_path("alert_all_channels", true)
         .assert_json_path("notification_channel_ids", json!([pager.id]));
-    app.assert_database_missing("tags", json!({ "name": "production" }))
-        .await;
+    app.assert_database_has("tags", json!({ "name": "production" })).await;
 
     app.post("/api/v1/monitors")
         .token(&token)

@@ -1,0 +1,266 @@
+import { Link, router, useForm } from '@inertiajs/react';
+import { Check, Plus, Tags as TagsIcon } from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+
+import { Field } from '@/components/field';
+import { TagChip, tagTextColors } from '@/components/tag-chip';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
+} from '@/components/ui/dialog';
+import { AppLayout } from '@/layouts/app-layout';
+import { SettingsLayout } from '@/layouts/settings-layout';
+import { t } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+import { tagColors, type Tag, type TagColor } from '@/types/tags';
+
+interface TagSummary extends Tag {
+    monitors_count: number;
+}
+
+const MAX_LENGTH = 32;
+
+export default function Tags({ tags }: { tags: TagSummary[] }) {
+    return (
+        <SettingsLayout
+            title={t('tags.title')}
+            description={t('tags.description')}
+            action={
+                <TagDialog>
+                    <Button size="sm">
+                        <Plus /> {t('tags.new')}
+                    </Button>
+                </TagDialog>
+            }
+        >
+            {tags.length === 0 ? (
+                <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-16 text-center">
+                    <span className="flex size-10 items-center justify-center rounded-full bg-brand-soft text-brand">
+                        <TagsIcon className="size-5" />
+                    </span>
+                    <div className="grid gap-1">
+                        <p className="text-sm font-medium">{t('tags.empty.title')}</p>
+                        <p className="max-w-sm text-sm text-muted-foreground">{t('tags.empty.description')}</p>
+                    </div>
+                </div>
+            ) : (
+                <ul className="divide-y rounded-xl border bg-card">
+                    {tags.map((tag) => (
+                        <li key={tag.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
+                            <div className="min-w-0 flex-1">
+                                <TagChip color={tag.color}>
+                                    <span className="truncate">{tag.name}</span>
+                                </TagChip>
+                            </div>
+                            <MonitorCount tag={tag} />
+                            <TagDialog tag={tag}>
+                                <Button variant="outline" size="sm">
+                                    {t('tags.edit')}
+                                </Button>
+                            </TagDialog>
+                            <DeleteTag tag={tag} />
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </SettingsLayout>
+    );
+}
+
+Tags.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
+
+function MonitorCount({ tag }: { tag: TagSummary }) {
+    if (tag.monitors_count === 0) {
+        return <span className="text-sm text-subtle">{t('tags.count.none')}</span>;
+    }
+
+    return (
+        <Link
+            href={`/?${new URLSearchParams({ tag: tag.name }).toString()}`}
+            aria-label={t('tags.count.show', { name: tag.name })}
+            className="rounded-sm text-sm text-muted-foreground tabular-nums underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+            {countLabel(tag.monitors_count)}
+        </Link>
+    );
+}
+
+function countLabel(count: number): string {
+    return count === 1 ? t('tags.count.one') : t('tags.count.other', { count });
+}
+
+/** Creates a tag, or edits the one given; the trigger is whatever button opens it. */
+function TagDialog({ tag, children }: { tag?: TagSummary; children: ReactNode }) {
+    const [open, setOpen] = useState(false);
+    const form = useForm<{ name: string; color: TagColor }>({
+        name: tag?.name ?? '',
+        color: tag?.color ?? 'blue',
+    });
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+
+        const options = { preserveScroll: true, onSuccess: () => toggle(false) };
+
+        if (tag) {
+            form.put(`/settings/tags/${tag.id}`, options);
+        } else {
+            form.post('/settings/tags', options);
+        }
+    }
+
+    function toggle(next: boolean) {
+        setOpen(next);
+        form.clearErrors();
+
+        // An edit starts from the tag as it is now, which may have changed since the page first loaded...
+        form.setData({ name: tag?.name ?? '', color: tag?.color ?? 'blue' });
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={toggle}>
+            <DialogTrigger asChild>{children}</DialogTrigger>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{tag ? t('tags.form.editTitle') : t('tags.form.createTitle')}</DialogTitle>
+                    <DialogDescription>
+                        {tag ? t('tags.form.editDescription') : t('tags.form.createDescription')}
+                    </DialogDescription>
+                </DialogHeader>
+
+                <form onSubmit={submit} className="grid gap-5">
+                    <Field
+                        name="name"
+                        label={t('tags.form.name')}
+                        placeholder={t('tags.form.namePlaceholder')}
+                        value={form.data.name}
+                        error={form.errors.name}
+                        maxLength={MAX_LENGTH}
+                        onChange={(event) => form.setData('name', event.target.value)}
+                        autoFocus
+                        required
+                    />
+                    <ColorPicker
+                        value={form.data.color}
+                        error={form.errors.color}
+                        onChange={(color) => form.setData('color', color)}
+                    />
+                    <div className="flex items-center gap-3 rounded-lg border border-dashed px-3 py-2.5">
+                        <span className="text-xs font-medium tracking-wide text-subtle uppercase">
+                            {t('tags.form.preview')}
+                        </span>
+                        <TagChip color={form.data.color}>
+                            <span className="truncate">{form.data.name.trim() || t('tags.form.namePlaceholder')}</span>
+                        </TagChip>
+                    </div>
+                    <DialogFooter>
+                        <DialogClose asChild>
+                            <Button type="button" variant="ghost">
+                                {t('tags.cancel')}
+                            </Button>
+                        </DialogClose>
+                        <Button type="submit" disabled={form.processing}>
+                            {tag ? t('tags.form.save') : t('tags.form.create')}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** Native radios underneath, so arrow keys move between swatches and Tab leaves the group. */
+function ColorPicker({
+    value,
+    error,
+    onChange,
+}: {
+    value: TagColor;
+    error?: string;
+    onChange: (color: TagColor) => void;
+}) {
+    return (
+        <fieldset className="min-w-0" aria-describedby={error ? 'color-error' : undefined}>
+            <legend className="mb-3 text-sm leading-none font-medium">{t('tags.form.color')}</legend>
+            <div className="flex flex-wrap gap-2.5">
+                {tagColors.map((color) => (
+                    <label key={color} className="cursor-pointer">
+                        <input
+                            type="radio"
+                            name="color"
+                            value={color}
+                            checked={value === color}
+                            onChange={() => onChange(color)}
+                            aria-label={t(`monitors.tags.color.${color}`)}
+                            className="peer sr-only"
+                        />
+                        <span
+                            aria-hidden
+                            className={cn(
+                                'flex size-8 items-center justify-center rounded-full bg-current ring-offset-2 ring-offset-background transition-shadow',
+                                'peer-checked:ring-2 peer-checked:ring-foreground',
+                                'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-5 peer-focus-visible:outline-ring',
+                                tagTextColors[color],
+                            )}
+                        >
+                            {value === color && <Check className="size-4 text-background" strokeWidth={3} />}
+                        </span>
+                    </label>
+                ))}
+            </div>
+            {error && (
+                <p id="color-error" className="mt-2 text-sm text-destructive">
+                    {error}
+                </p>
+            )}
+        </fieldset>
+    );
+}
+
+function DeleteTag({ tag }: { tag: TagSummary }) {
+    const count = tag.monitors_count;
+    const description =
+        count === 0 ? t('tags.confirm.none') : count === 1 ? t('tags.confirm.one') : t('tags.confirm.other', { count });
+
+    return (
+        <AlertDialog>
+            <AlertDialogTrigger asChild>
+                <Button variant="outline" size="sm">
+                    {t('tags.delete')}
+                </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>{t('tags.confirm.title', { name: tag.name })}</AlertDialogTitle>
+                    <AlertDialogDescription>{description}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>{t('tags.cancel')}</AlertDialogCancel>
+                    <AlertDialogAction
+                        onClick={() => router.delete(`/settings/tags/${tag.id}`, { preserveScroll: true })}
+                    >
+                        {t('tags.confirm.submit')}
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    );
+}
