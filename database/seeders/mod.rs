@@ -70,7 +70,7 @@ pub async fn demo() -> laravel::Result<()> {
         ),
     ];
 
-    for (name, probe, base_ms, outage) in monitors {
+    for (seed, (name, probe, base_ms, outage)) in (0..).zip(monitors) {
         let status = if outage.is_down(0) {
             MonitorStatus::Down
         } else {
@@ -85,7 +85,7 @@ pub async fn demo() -> laravel::Result<()> {
         })
         .await?;
 
-        seed_history(&monitor, base_ms, outage).await?;
+        seed_history(&monitor, seed, base_ms, outage).await?;
     }
 
     create!(Monitor::factory().push() { name: "Nightly backup", next_check_at: never() }).await?;
@@ -117,14 +117,14 @@ impl Outage {
     }
 }
 
-async fn seed_history(monitor: &Monitor, base_ms: i32, outage: Outage) -> laravel::Result<()> {
+async fn seed_history(monitor: &Monitor, seed: i64, base_ms: i32, outage: Outage) -> laravel::Result<()> {
     let now = laravel::now();
     let minutes: Vec<i64> = (0..30 * 24 * 60).step_by(5).collect();
 
     for chunk in minutes.chunks(500) {
         let rows = chunk.iter().map(|&minutes_ago| {
             let up = !outage.is_down(minutes_ago);
-            let jitter = ((minutes_ago * 7919 + monitor.id * 31) % 40) as i32;
+            let jitter = ((minutes_ago * 7919 + seed * 31) % 40) as i32;
 
             row!(CheckResult {
                 monitor_id: monitor.id,

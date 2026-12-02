@@ -3,7 +3,7 @@ use laravel::db::AnyTransaction;
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("monitors", |table| {
-            table.id();
+            table.uuid("id").primary();
             table.string("name");
             table.jsonb("probe");
             table.integer("interval_seconds").default(60);
@@ -24,8 +24,8 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
 
     tx.schema()
         .create("check_results", |table| {
-            table.id();
-            table.foreign_id("monitor_id").constrained().cascade_on_delete();
+            table.uuid("id").primary();
+            table.foreign_uuid("monitor_id").constrained().cascade_on_delete();
             table.boolean("up");
             table.integer("response_time_ms").nullable();
             table.text("message").nullable();

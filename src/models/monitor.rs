@@ -1,6 +1,7 @@
 use laravel::db;
 use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -8,7 +9,7 @@ use crate::models::CheckResult;
 
 #[model]
 pub struct Monitor {
-    pub id: i64,
+    pub id: Uuid,
     pub name: String,
     pub probe: Probe,
     #[default]

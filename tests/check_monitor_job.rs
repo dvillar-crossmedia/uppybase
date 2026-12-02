@@ -37,6 +37,7 @@ async fn check(app: &Application, monitor: &Monitor) -> laravel::Result<Monitor>
 async fn latest_result(monitor: &Monitor) -> laravel::Result<CheckResult> {
     monitor
         .check_results()
+        .order_by(CheckResult::checked_at.desc())
         .order_by(CheckResult::id.desc())
         .first_or_fail()
         .await

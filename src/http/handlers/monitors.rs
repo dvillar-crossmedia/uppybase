@@ -1,6 +1,7 @@
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
@@ -43,7 +44,7 @@ pub struct ShowQuery {
 
 #[derive(Serialize)]
 struct MonitorSummary {
-    id: i64,
+    id: Uuid,
     name: String,
     kind: ProbeKind,
     target: Option<String>,
@@ -66,7 +67,7 @@ pub async fn index() -> laravel::Result<Page> {
         .order_by(Monitor::id.asc())
         .get()
         .await?;
-    let ids: Vec<i64> = monitors.iter().map(|monitor| monitor.id).collect();
+    let ids: Vec<Uuid> = monitors.iter().map(|monitor| monitor.id).collect();
     let mut history = uptime::history(&ids, BUCKET_SECONDS, BUCKETS).await?;
 
     let monitors: Vec<MonitorSummary> = monitors

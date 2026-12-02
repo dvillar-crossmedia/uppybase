@@ -9,7 +9,7 @@ import { t } from '@/lib/i18n';
 import type { MonitorKind, MonitorStatus } from '@/types';
 
 interface PaletteMonitor {
-    id: number;
+    id: string;
     name: string;
     kind: MonitorKind;
     target: string | null;
@@ -18,7 +18,7 @@ interface PaletteMonitor {
 }
 
 interface PageProps {
-    monitor?: { id?: number; name?: string; paused?: boolean };
+    monitor?: { id?: string; name?: string; paused?: boolean };
     paused?: boolean;
     [key: string]: unknown;
 }
@@ -132,10 +132,10 @@ export function CommandPalette() {
 
                     {monitors.length > 0 && (
                         <Group heading={t('palette.monitors')}>
-                            {monitors.map((monitor) => (
+                            {monitors.map((monitor, index) => (
                                 <Command.Item
                                     key={monitor.id}
-                                    value={`${monitor.name} ${monitor.target ?? ''} ${monitor.id}`}
+                                    value={`${monitor.name} ${monitor.target ?? ''} ${index}`}
                                     onSelect={() => run(() => router.visit(`/monitors/${monitor.id}`))}
                                     className={itemClass}
                                 >

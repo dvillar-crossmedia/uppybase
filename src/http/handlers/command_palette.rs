@@ -1,11 +1,12 @@
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::models::{Monitor, MonitorStatus, ProbeKind};
 
 #[derive(Serialize)]
 pub struct PaletteMonitor {
-    id: i64,
+    id: Uuid,
     name: String,
     kind: ProbeKind,
     target: Option<String>,

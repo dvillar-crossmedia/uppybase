@@ -1,12 +1,13 @@
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 use crate::models::Monitor;
 
 #[model]
 pub struct CheckResult {
-    pub id: i64,
-    pub monitor_id: i64,
+    pub id: Uuid,
+    pub monitor_id: Uuid,
     pub up: bool,
     pub response_time_ms: Option<i32>,
     pub message: Option<String>,

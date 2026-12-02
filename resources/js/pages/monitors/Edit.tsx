@@ -21,7 +21,7 @@ import { t } from '@/lib/i18n';
 import type { MonitorFormData } from '@/types';
 
 interface Props {
-    monitor: MonitorFormData & { id: number };
+    monitor: MonitorFormData & { id: string };
     paused: boolean;
     pushUrl: string | null;
 }

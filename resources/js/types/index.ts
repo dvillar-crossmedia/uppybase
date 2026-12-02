@@ -1,5 +1,5 @@
 export interface AuthUser {
-    id: number;
+    id: string;
     name: string;
     email: string;
 }
@@ -26,7 +26,7 @@ export interface Bucket {
 }
 
 export interface MonitorSummary {
-    id: number;
+    id: string;
     name: string;
     kind: MonitorKind;
     target: string | null;
@@ -46,7 +46,7 @@ export type DnsRecordType = 'A' | 'AAAA' | 'CNAME' | 'MX' | 'NS' | 'TXT';
 
 /** The flat shape the monitor form sends; fields that don't apply to the chosen kind stay empty. */
 export interface MonitorFormData {
-    id?: number;
+    id?: string;
     name: string;
     kind: MonitorKind;
     interval_seconds: number | '';
@@ -67,7 +67,7 @@ export interface MonitorFormData {
 export type Range = '24h' | '7d' | '30d';
 
 export interface CheckResult {
-    id: number;
+    id: string;
     up: boolean;
     response_time_ms: number | null;
     message: string | null;

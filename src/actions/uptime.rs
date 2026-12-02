@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use laravel::db;
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
@@ -18,7 +19,7 @@ pub struct Bucket {
 
 #[derive(db::FromRow)]
 struct BucketRow {
-    monitor_id: i64,
+    monitor_id: Uuid,
     bucket: i64,
     checks: i64,
     failures: i64,
@@ -29,10 +30,10 @@ struct BucketRow {
 
 /// The last `count` buckets of `bucket_seconds` each, for every given monitor.
 pub async fn history(
-    monitor_ids: &[i64],
+    monitor_ids: &[Uuid],
     bucket_seconds: i64,
     count: i64,
-) -> laravel::Result<HashMap<i64, Vec<Bucket>>> {
+) -> laravel::Result<HashMap<Uuid, Vec<Bucket>>> {
     let newest = laravel::now().timestamp().as_second().div_euclid(bucket_seconds);
     let oldest = newest - count + 1;
     let since = Timestamp::from_second(oldest * bucket_seconds)?;
@@ -56,7 +57,7 @@ pub async fn history(
     .select_as::<BucketRow>()
     .await?;
 
-    let mut history: HashMap<i64, Vec<Bucket>> = monitor_ids
+    let mut history: HashMap<Uuid, Vec<Bucket>> = monitor_ids
         .iter()
         .map(|id| (*id, empty(oldest, count, bucket_seconds)))
         .collect();
