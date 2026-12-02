@@ -67,3 +67,37 @@
         @apply border-border outline-ring/50;
     }
 }
+
+/* Page navigation: the header stays put while the content fades and rises into place. */
+::view-transition-old(root) {
+    animation: page-out 120ms ease-out both;
+}
+
+::view-transition-new(root) {
+    animation: page-in 220ms ease-out both;
+}
+
+::view-transition-group(*) {
+    animation-duration: 260ms;
+}
+
+@keyframes page-out {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes page-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
+}

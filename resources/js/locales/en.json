@@ -162,5 +162,20 @@
             "min": "Min: {duration}",
             "max": "Max: {duration}"
         }
+    },
+    "palette": {
+        "open": "Search",
+        "placeholder": "Search monitors and actions\u2026",
+        "empty": "Nothing found.",
+        "monitors": "Monitors",
+        "actions": "Actions",
+        "current": "This monitor",
+        "theme": "Theme",
+        "newMonitor": "New monitor",
+        "goToMonitors": "Go to monitors",
+        "edit": "Edit {name}",
+        "pause": "Pause {name}",
+        "resume": "Resume {name}",
+        "logout": "Log out"
     }
 }

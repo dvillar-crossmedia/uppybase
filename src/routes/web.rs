@@ -1,7 +1,7 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::{monitor_pauses, monitors, sessions, setup};
+use crate::http::handlers::{command_palette, monitor_pauses, monitors, sessions, setup};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -21,6 +21,7 @@ pub fn routes(route: &mut Router) {
         route.delete("/monitors/{monitor}", monitors::destroy);
         route.post("/monitors/{monitor}/pause", monitor_pauses::store);
         route.delete("/monitors/{monitor}/pause", monitor_pauses::destroy);
+        route.get("/command-palette", command_palette::show);
         route.post("/logout", sessions::destroy);
     });
 

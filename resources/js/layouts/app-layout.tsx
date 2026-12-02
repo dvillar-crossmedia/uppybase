@@ -2,6 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { LogOut } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { CommandPalette } from '@/components/command-palette';
 import { Wordmark } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
@@ -24,7 +25,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
     return (
         <div className="min-h-screen">
-            <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
+            <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur [view-transition-name:app-header]">
                 <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-6">
                     <Link href="/" aria-label="uppybase">
                         <Wordmark live />
@@ -47,6 +48,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     </nav>
 
                     <div className="ml-auto flex items-center gap-1">
+                        <CommandPalette />
                         <ThemeToggle />
                         <AccountMenu />
                     </div>

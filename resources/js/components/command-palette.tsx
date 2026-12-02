@@ -1,0 +1,206 @@
+import { router, usePage } from '@inertiajs/react';
+import { Command } from 'cmdk';
+import { Activity, LogOut, Monitor, Moon, Pause, Pencil, Play, Plus, Search, Sun, type LucideIcon } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+
+import { StatusDot } from '@/components/status-dot';
+import { useTheme } from '@/hooks/use-theme';
+import { t } from '@/lib/i18n';
+import type { MonitorKind, MonitorStatus } from '@/types';
+
+interface PaletteMonitor {
+    id: number;
+    name: string;
+    kind: MonitorKind;
+    target: string | null;
+    status: MonitorStatus;
+    paused: boolean;
+}
+
+interface PageProps {
+    monitor?: { id?: number; name?: string; paused?: boolean };
+    paused?: boolean;
+    [key: string]: unknown;
+}
+
+export function CommandPalette() {
+    const [open, setOpen] = useState(false);
+    const [monitors, setMonitors] = useState<PaletteMonitor[]>([]);
+    const [shortcut, setShortcut] = useState('Ctrl K');
+    const { props } = usePage<PageProps>();
+    const { choose } = useTheme();
+
+    useEffect(() => {
+        if (/Mac|iPhone|iPad/.test(navigator.userAgent)) {
+            setShortcut('⌘K');
+        }
+
+        function toggle(event: KeyboardEvent) {
+            if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                setOpen((current) => !current);
+            }
+        }
+
+        document.addEventListener('keydown', toggle);
+
+        return () => document.removeEventListener('keydown', toggle);
+    }, []);
+
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+
+        const request = new AbortController();
+
+        fetch('/command-palette', { headers: { Accept: 'application/json' }, signal: request.signal })
+            .then((response) => (response.ok ? (response.json() as Promise<PaletteMonitor[]>) : []))
+            .then(setMonitors)
+            .catch(() => undefined);
+
+        return () => request.abort();
+    }, [open]);
+
+    function run(action: () => void) {
+        setOpen(false);
+        action();
+    }
+
+    const current =
+        props.monitor?.id && props.monitor.name
+            ? { id: props.monitor.id, name: props.monitor.name, paused: props.monitor.paused ?? props.paused ?? false }
+            : null;
+
+    return (
+        <>
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="flex h-8 items-center gap-2 rounded-md border bg-background px-2.5 text-sm text-muted-foreground transition-colors outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+                <Search className="size-4" />
+                <span className="max-sm:sr-only">{t('palette.open')}</span>
+                <kbd className="rounded border bg-surface-raised px-1 font-mono text-[11px] max-sm:hidden">
+                    {shortcut}
+                </kbd>
+            </button>
+
+            <Command.Dialog
+                open={open}
+                onOpenChange={setOpen}
+                label={t('palette.open')}
+                overlayClassName="fixed inset-0 z-50 bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
+                contentClassName="fixed top-[18vh] left-1/2 z-50 w-full max-w-[calc(100%-2rem)] -translate-x-1/2 overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-xl"
+            >
+                <div className="flex items-center gap-2 border-b px-4">
+                    <Search className="size-4 shrink-0 text-muted-foreground" />
+                    <Command.Input
+                        placeholder={t('palette.placeholder')}
+                        className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                    />
+                </div>
+
+                <Command.List className="max-h-[min(24rem,60vh)] overflow-y-auto p-2">
+                    <Command.Empty className="py-8 text-center text-sm text-muted-foreground">
+                        {t('palette.empty')}
+                    </Command.Empty>
+
+                    {current && (
+                        <Group heading={t('palette.current')}>
+                            <Item
+                                icon={Pencil}
+                                onSelect={() => run(() => router.visit(`/monitors/${current.id}/edit`))}
+                            >
+                                {t('palette.edit', { name: current.name })}
+                            </Item>
+                            <Item
+                                icon={current.paused ? Play : Pause}
+                                onSelect={() =>
+                                    run(() =>
+                                        router.visit(`/monitors/${current.id}/pause`, {
+                                            method: current.paused ? 'delete' : 'post',
+                                            preserveScroll: true,
+                                        }),
+                                    )
+                                }
+                            >
+                                {t(current.paused ? 'palette.resume' : 'palette.pause', { name: current.name })}
+                            </Item>
+                        </Group>
+                    )}
+
+                    {monitors.length > 0 && (
+                        <Group heading={t('palette.monitors')}>
+                            {monitors.map((monitor) => (
+                                <Command.Item
+                                    key={monitor.id}
+                                    value={`${monitor.name} ${monitor.target ?? ''} ${monitor.id}`}
+                                    onSelect={() => run(() => router.visit(`/monitors/${monitor.id}`))}
+                                    className={itemClass}
+                                >
+                                    <StatusDot
+                                        status={monitor.paused ? 'paused' : monitor.status}
+                                        still
+                                        className="mx-1"
+                                    />
+                                    <span className="truncate">{monitor.name}</span>
+                                    <span className="ml-auto truncate pl-4 font-mono text-xs text-muted-foreground">
+                                        {monitor.target ?? t(`monitors.kind.${monitor.kind}`)}
+                                    </span>
+                                </Command.Item>
+                            ))}
+                        </Group>
+                    )}
+
+                    <Group heading={t('palette.actions')}>
+                        <Item icon={Plus} onSelect={() => run(() => router.visit('/monitors/create'))}>
+                            {t('palette.newMonitor')}
+                        </Item>
+                        <Item icon={Activity} onSelect={() => run(() => router.visit('/'))}>
+                            {t('palette.goToMonitors')}
+                        </Item>
+                        <Item icon={LogOut} onSelect={() => run(() => router.post('/logout'))}>
+                            {t('palette.logout')}
+                        </Item>
+                    </Group>
+
+                    <Group heading={t('palette.theme')}>
+                        <Item icon={Sun} onSelect={() => run(() => choose('light'))}>
+                            {t('theme.light')}
+                        </Item>
+                        <Item icon={Moon} onSelect={() => run(() => choose('dark'))}>
+                            {t('theme.dark')}
+                        </Item>
+                        <Item icon={Monitor} onSelect={() => run(() => choose('system'))}>
+                            {t('theme.system')}
+                        </Item>
+                    </Group>
+                </Command.List>
+            </Command.Dialog>
+        </>
+    );
+}
+
+const itemClass =
+    'flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none select-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground';
+
+function Group({ heading, children }: { heading: string; children: ReactNode }) {
+    return (
+        <Command.Group
+            heading={heading}
+            className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-subtle"
+        >
+            {children}
+        </Command.Group>
+    );
+}
+
+function Item({ icon: Icon, onSelect, children }: { icon: LucideIcon; onSelect: () => void; children: ReactNode }) {
+    return (
+        <Command.Item onSelect={onSelect} className={itemClass}>
+            <Icon className="size-4 text-muted-foreground" />
+            {children}
+        </Command.Item>
+    );
+}

@@ -46,7 +46,7 @@ export function ResponseChart({ buckets, label, hovered, onHover }: Props) {
                     height={height}
                     role="img"
                     aria-label={label}
-                    className="block touch-none"
+                    className="block touch-none motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300"
                     onPointerMove={track}
                     onPointerLeave={() => onHover(null)}
                 >

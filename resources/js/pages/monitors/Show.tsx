@@ -54,7 +54,9 @@ export default function Show({ monitor, range, results }: Props) {
                 <div className="min-w-0">
                     <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight">
                         <StatusDot status={status} className="size-3" />
-                        <span className="truncate">{monitor.name}</span>
+                        <span className="truncate" style={{ viewTransitionName: `monitor-${monitor.id}` }}>
+                            {monitor.name}
+                        </span>
                     </h1>
                     <p className="mt-1 flex items-center gap-1.5 font-mono text-sm text-muted-foreground">
                         <span className="text-subtle">{t(`monitors.kind.${monitor.kind}`)}</span>

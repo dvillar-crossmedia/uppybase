@@ -23,7 +23,12 @@ export function StatusDot({ status, className, still = false }: Props) {
             {status === 'up' && !still && (
                 <span className="absolute inset-0 rounded-full bg-status-up motion-safe:animate-status-pulse" />
             )}
-            <span className={cn('relative size-full rounded-full', colors[status])} />
+            <span
+                className={cn(
+                    'relative size-full rounded-full transition-colors duration-500 motion-reduce:transition-none',
+                    colors[status],
+                )}
+            />
         </span>
     );
 }
