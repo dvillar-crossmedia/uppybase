@@ -3,7 +3,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::actions::probes::Outcome;
-use crate::actions::rollups;
+use crate::actions::{maintenance, rollups};
 use crate::events::MonitorStatusChanged;
 use crate::jobs::CheckMonitor;
 use crate::models::{CheckResult, Incident, Monitor, MonitorStatus, Probe};
@@ -99,12 +99,19 @@ pub async fn update(mut monitor: Monitor, settings: MonitorSettings) -> laravel:
 }
 
 pub async fn dispatch_due() -> laravel::Result<()> {
+    let maintenance = maintenance::current().await?;
+    maintenance::hold_due(&maintenance).await?;
+
     let due = Monitor::query()
         .filter(Monitor::paused.eq(false) & Monitor::next_check_at.le(laravel::now().timestamp()))
         .get()
         .await?;
 
     for monitor in due {
+        if maintenance.covers(monitor.id) {
+            continue;
+        }
+
         if claim(&monitor).await? {
             CheckMonitor { monitor_id: monitor.id }.dispatch().await?;
         }
@@ -172,6 +179,10 @@ pub async fn record(mut monitor: Monitor, outcome: Outcome) -> laravel::Result<M
 }
 
 pub async fn record_heartbeat(mut monitor: Monitor) -> laravel::Result<Monitor> {
+    if maintenance::current().await?.covers(monitor.id) {
+        return Ok(monitor);
+    }
+
     let grace = (monitor.interval_seconds + monitor.timeout_seconds).seconds();
     update!(monitor {
         next_check_at: laravel::now().plus(grace)
@@ -179,6 +190,23 @@ pub async fn record_heartbeat(mut monitor: Monitor) -> laravel::Result<Monitor> 
     .await?;
 
     record(monitor, Outcome::up(None, None)).await
+}
+
+/// A push monitor cannot be expected to report in during maintenance, so its silence only counts from the window's end.
+/// Returns whether the deadline moved.
+pub async fn defer_push_after_maintenance(monitor: &mut Monitor) -> laravel::Result<bool> {
+    let grace = (monitor.interval_seconds + monitor.timeout_seconds).seconds();
+
+    let Some(ended_at) = maintenance::ended_within(monitor.id, grace).await? else {
+        return Ok(false);
+    };
+
+    update!(monitor {
+        next_check_at: ended_at.checked_add(grace)?
+    })
+    .await?;
+
+    Ok(true)
 }
 
 /// Opens an incident when the monitor goes down and closes it on recovery. A first successful check has nothing to close.

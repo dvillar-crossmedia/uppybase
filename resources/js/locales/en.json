@@ -5,6 +5,7 @@
         "logout": "Log out",
         "notifications": "Notifications",
         "statusPages": "Status pages",
+        "maintenance": "Maintenance",
         "apiKeys": "API keys",
         "team": "Team",
         "settings": "Settings"
@@ -210,7 +211,10 @@
         "user_deleted": "{name} removed",
         "invitation_revoked": "Invitation for {name} revoked",
         "monitor_paused": "{name} is paused and will not be checked",
-        "monitor_resumed": "{name} resumed"
+        "monitor_resumed": "{name} resumed",
+        "maintenance_created": "{name} planned",
+        "maintenance_updated": "{name} saved",
+        "maintenance_deleted": "{name} deleted"
     },
     "notifications": {
         "title": "Notifications",
@@ -315,6 +319,68 @@
             "confirm": "Delete"
         },
         "cancel": "Cancel"
+    },
+    "maintenance": {
+        "title": "Maintenance",
+        "description": "While a window is in progress its monitors are not checked, raise no incidents or alerts, and show as under maintenance.",
+        "new": "Plan maintenance",
+        "back": "Maintenance",
+        "edit": "Edit",
+        "status": "Maintenance",
+        "allMonitors": "All monitors",
+        "state": {
+            "active": "In progress",
+            "upcoming": "Upcoming",
+            "past": "Past"
+        },
+        "empty": {
+            "title": "No maintenance planned",
+            "description": "Plan a window before working on a service, so the downtime raises no incidents or alerts."
+        },
+        "create": {
+            "title": "Plan maintenance",
+            "submit": "Plan maintenance"
+        },
+        "edit_": {
+            "title": "Edit maintenance",
+            "submit": "Save changes"
+        },
+        "form": {
+            "details": "Details",
+            "title": "Title",
+            "titlePlaceholder": "Database upgrade",
+            "description": "Description",
+            "descriptionHint": "Public: visitors of every status page that lists a covered monitor can read it.",
+            "schedule": "Schedule",
+            "scheduleHint": "Times are in your time zone, {zone}. Checks resume as soon as the window ends.",
+            "startsAt": "Starts",
+            "endsAt": "Ends",
+            "monitors": "Monitors",
+            "monitorsHint": "Covered monitors are not checked during the window.",
+            "allMonitors": "All monitors",
+            "allMonitorsHint": "Also covers monitors added later.",
+            "noMonitors": "There are no monitors yet."
+        },
+        "danger": {
+            "delete": "Delete window",
+            "deleteDescription": "Remove this window. If it is in progress, its monitors are checked again right away.",
+            "confirmTitle": "Delete {name}?",
+            "confirmDescription": "The window disappears from the dashboard and status pages. This cannot be undone.",
+            "confirm": "Delete"
+        },
+        "cancel": "Cancel",
+        "monitor": {
+            "title": "Planned maintenance",
+            "active": "In progress, ends {time}",
+            "upcoming": "Starts {time}"
+        },
+        "public": {
+            "overall": "Under maintenance",
+            "monitor": "Maintenance",
+            "title": "Scheduled maintenance",
+            "inProgress": "In progress",
+            "affects": "Affects {monitors}"
+        }
     },
     "status": {
         "overall": {

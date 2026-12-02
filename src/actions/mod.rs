@@ -1,4 +1,5 @@
 pub mod alerts;
+pub mod maintenance;
 pub mod monitors;
 pub mod probes;
 pub mod retention;

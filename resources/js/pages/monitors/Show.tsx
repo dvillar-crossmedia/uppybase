@@ -1,11 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ChevronLeft, Pause, Pencil, Play } from 'lucide-react';
+import { ChevronLeft, Pause, Pencil, Play, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { bucketLength } from '@/components/bucket-summary';
 import { ResponseChart } from '@/components/response-chart';
 import { Segmented } from '@/components/segmented';
-import { StatusDot, type DisplayStatus } from '@/components/status-dot';
+import { StatusDot, displayStatus, statusLabel } from '@/components/status-dot';
 import { Button } from '@/components/ui/button';
 import { UptimeBar } from '@/components/uptime-bar';
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -13,23 +13,26 @@ import { useLive } from '@/hooks/use-live';
 import { AppLayout } from '@/layouts/app-layout';
 import { formatCount, formatDateTime, formatDuration, formatRelative, formatUptime } from '@/lib/format';
 import { t } from '@/lib/i18n';
+import { formatMoment } from '@/lib/maintenance';
 import { cn } from '@/lib/utils';
 import type { CheckResult, MonitorSummary, Range } from '@/types';
+import type { MonitorMaintenance } from '@/types/maintenance';
 
 interface Props {
     monitor: MonitorSummary;
     range: Range;
     results: CheckResult[];
+    maintenance: MonitorMaintenance[];
 }
 
 const ranges = (['24h', '7d', '30d'] as const).map((value) => ({ value, label: t(`monitors.show.range.${value}`) }));
 
-export default function Show({ monitor, range, results }: Props) {
-    useLive(['monitor', 'results']);
+export default function Show({ monitor, range, results, maintenance }: Props) {
+    useLive(['monitor', 'results', 'maintenance']);
 
     const [hovered, setHovered] = useState<number | null>(null);
     const isAdmin = useIsAdmin();
-    const status: DisplayStatus = monitor.paused ? 'paused' : monitor.status;
+    const status = displayStatus(monitor);
     const uptime = formatUptime(monitor.uptime);
     const url = `/monitors/${monitor.id}`;
 
@@ -89,10 +92,12 @@ export default function Show({ monitor, range, results }: Props) {
                 )}
             </div>
 
+            {maintenance.length > 0 && <PlannedMaintenance windows={maintenance} />}
+
             <dl className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Stat
                     label={t('monitors.show.status')}
-                    value={t(`monitors.status.${status}`)}
+                    value={statusLabel(status)}
                     detail={
                         monitor.status_changed_at
                             ? t('monitors.show.since', { time: formatRelative(monitor.status_changed_at) })
@@ -184,6 +189,27 @@ export default function Show({ monitor, range, results }: Props) {
 }
 
 Show.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
+
+function PlannedMaintenance({ windows }: { windows: MonitorMaintenance[] }) {
+    return (
+        <section
+            aria-label={t('maintenance.monitor.title')}
+            className="mt-6 grid gap-2 rounded-xl border border-status-maintenance/40 bg-status-maintenance/10 px-5 py-4"
+        >
+            {windows.map((window) => (
+                <div key={window.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <Wrench className="size-4 shrink-0 text-status-maintenance" />
+                    <span className="font-medium">{window.title}</span>
+                    <span className="text-muted-foreground">
+                        {window.active
+                            ? t('maintenance.monitor.active', { time: formatMoment(window.ends_at) })
+                            : t('maintenance.monitor.upcoming', { time: formatMoment(window.starts_at) })}
+                    </span>
+                </div>
+            ))}
+        </section>
+    );
+}
 
 function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
     return (

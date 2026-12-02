@@ -2,8 +2,8 @@ use laravel::prelude::*;
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 
-use crate::actions::{monitors, probes};
-use crate::models::Monitor;
+use crate::actions::{maintenance, monitors, probes};
+use crate::models::{Monitor, Probe};
 
 #[derive(Queueable)]
 pub struct CheckMonitor {
@@ -13,11 +13,15 @@ pub struct CheckMonitor {
 #[job(timeout = 2.minutes())]
 impl CheckMonitor {
     async fn handle(self) -> laravel::Result<()> {
-        let Some(monitor) = Monitor::find(self.monitor_id).await? else {
+        let Some(mut monitor) = Monitor::find(self.monitor_id).await? else {
             return Ok(());
         };
 
-        if monitor.paused {
+        if monitor.paused || maintenance::current().await?.covers(monitor.id) {
+            return Ok(());
+        }
+
+        if monitor.probe == Probe::Push && monitors::defer_push_after_maintenance(&mut monitor).await? {
             return Ok(());
         }
 
