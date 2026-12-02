@@ -95,7 +95,7 @@ function MonitorRow({ monitor }: { monitor: MonitorSummary }) {
                                 {t('maintenance.status')}
                             </span>
                         )}
-                        <TagList tags={monitor.tags} className="min-w-0 flex-nowrap overflow-hidden" />
+                        <TagList tags={monitor.tags} className="min-w-0 shrink-[999] flex-nowrap overflow-hidden" />
                     </div>
                     <div className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
                         <span className="text-subtle">{t(`monitors.kind.${monitor.kind}`)}</span>

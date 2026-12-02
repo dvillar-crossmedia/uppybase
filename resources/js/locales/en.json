@@ -8,7 +8,8 @@
         "maintenance": "Maintenance",
         "apiKeys": "API keys",
         "team": "Team",
-        "settings": "Settings"
+        "settings": "Settings",
+        "menu": "Menu"
     },
     "theme": {
         "label": "Theme",

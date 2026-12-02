@@ -6,6 +6,7 @@ import { Section } from '@/components/section';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { keepErrorsInView } from '@/lib/form';
 import { t } from '@/lib/i18n';
 import { fromLocalInput, timeZoneName, toLocalInput } from '@/lib/maintenance';
 import type { MonitorOption } from '@/types';
@@ -36,9 +37,9 @@ export function MaintenanceWindowForm({ window, monitors, submitLabel }: Props) 
         event.preventDefault();
 
         if (window.id) {
-            form.put(`/maintenance/${window.id}`);
+            form.put(`/maintenance/${window.id}`, keepErrorsInView);
         } else {
-            form.post('/maintenance');
+            form.post('/maintenance', keepErrorsInView);
         }
     }
 

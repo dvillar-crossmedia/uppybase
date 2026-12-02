@@ -7,6 +7,7 @@ import { Section } from '@/components/section';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { keepErrorsInView } from '@/lib/form';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { ChannelFormData } from '@/types';
@@ -31,9 +32,9 @@ export function ChannelForm({ channel, submitLabel }: Props) {
         event.preventDefault();
 
         if (channel.id) {
-            form.put(`/notifications/${channel.id}`);
+            form.put(`/notifications/${channel.id}`, keepErrorsInView);
         } else {
-            form.post('/notifications');
+            form.post('/notifications', keepErrorsInView);
         }
     }
 

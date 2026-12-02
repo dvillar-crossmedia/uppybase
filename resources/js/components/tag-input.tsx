@@ -22,19 +22,39 @@ export function TagInput({ id, value, options, error, onChange }: Props) {
     const chosen = new Set(value.map((tag) => tag.name.toLowerCase()));
     const suggestions = options.filter((option) => !chosen.has(option.name.toLowerCase()));
 
+    // Commas separate tags however they arrive: typed, pasted, or from a keyboard that sends no key event.
     function add(text: string) {
-        const name = text.trim().slice(0, MAX_LENGTH);
+        const next = [...value];
+        const taken = new Set(chosen);
+
+        for (const part of text.split(',')) {
+            const name = part.trim().slice(0, MAX_LENGTH);
+
+            if (name === '' || taken.has(name.toLowerCase())) {
+                continue;
+            }
+
+            const existing = options.find((option) => option.name.toLowerCase() === name.toLowerCase());
+            next.push(existing ? { name: existing.name, color: existing.color } : { name, color: colorFor(name) });
+            taken.add(name.toLowerCase());
+        }
+
         setDraft('');
 
-        if (name === '' || chosen.has(name.toLowerCase())) {
+        if (next.length > value.length) {
+            onChange(next);
+        }
+    }
+
+    function type(text: string) {
+        if (!text.includes(',')) {
+            setDraft(text);
             return;
         }
 
-        const existing = options.find((option) => option.name.toLowerCase() === name.toLowerCase());
-        onChange([
-            ...value,
-            existing ? { name: existing.name, color: existing.color } : { name, color: colorFor(name) },
-        ]);
+        const complete = text.slice(0, text.lastIndexOf(','));
+        add(complete);
+        setDraft(text.slice(text.lastIndexOf(',') + 1));
     }
 
     function recolor(index: number) {
@@ -95,7 +115,7 @@ export function TagInput({ id, value, options, error, onChange }: Props) {
                     placeholder={value.length === 0 ? t('monitors.tags.placeholder') : undefined}
                     aria-invalid={Boolean(error)}
                     aria-describedby={error ? `${id}-error` : `${id}-hint`}
-                    onChange={(event) => setDraft(event.target.value)}
+                    onChange={(event) => type(event.target.value)}
                     onKeyDown={onKeyDown}
                     onBlur={() => add(draft)}
                     className="h-6 min-w-24 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-muted-foreground md:text-sm"

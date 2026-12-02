@@ -1,9 +1,9 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { LogOut, Settings } from 'lucide-react';
+import { LogOut, Menu, Settings } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { CommandPalette } from '@/components/command-palette';
-import { Wordmark } from '@/components/logo';
+import { Logo, Wordmark } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Toaster } from '@/components/ui/sonner';
 import { useFlashToast } from '@/hooks/use-flash-toast';
@@ -33,33 +33,53 @@ export function AppLayout({ children }: { children: ReactNode }) {
     const { url } = usePage();
     const isAdmin = useIsAdmin();
 
+    const items = navigation.filter((item) => isAdmin || !item.adminOnly);
+
     useFlashToast();
 
     return (
         <div className="min-h-screen">
             <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur [view-transition-name:app-header]">
-                <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-6">
+                <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
                     <Link href="/" aria-label="uppybase">
-                        <Wordmark live />
+                        <Logo live className="sm:hidden" />
+                        <Wordmark live className="max-sm:hidden" />
                     </Link>
 
-                    <nav className="flex items-center gap-1">
-                        {navigation
-                            .filter((item) => isAdmin || !item.adminOnly)
-                            .map((item) => (
-                                <Link
+                    <nav className="flex items-center gap-1 max-lg:hidden">
+                        {items.map((item) => (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                aria-current={isCurrent(url, item) ? 'page' : undefined}
+                                className={cn(
+                                    'rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+                                    isCurrent(url, item) && 'bg-accent text-foreground',
+                                )}
+                            >
+                                {item.label}
+                            </Link>
+                        ))}
+                    </nav>
+
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="outline" size="sm" className="lg:hidden" aria-label={t('nav.menu')}>
+                                <Menu /> {items.find((item) => isCurrent(url, item))?.label ?? t('nav.menu')}
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="min-w-48">
+                            {items.map((item) => (
+                                <DropdownMenuItem
                                     key={item.href}
-                                    href={item.href}
-                                    aria-current={isCurrent(url, item) ? 'page' : undefined}
-                                    className={cn(
-                                        'rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-                                        isCurrent(url, item) && 'bg-accent text-foreground',
-                                    )}
+                                    onSelect={() => router.visit(item.href)}
+                                    className={cn(isCurrent(url, item) && 'font-medium text-foreground')}
                                 >
                                     {item.label}
-                                </Link>
+                                </DropdownMenuItem>
                             ))}
-                    </nav>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
 
                     <div className="ml-auto flex items-center gap-1">
                         <CommandPalette />
@@ -69,7 +89,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 </div>
             </header>
 
-            <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
+            <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</main>
             <Toaster />
         </div>
     );

@@ -9,6 +9,7 @@ import { Segmented } from '@/components/segmented';
 import { TagInput } from '@/components/tag-input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { keepErrorsInView } from '@/lib/form';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { Channel, DnsRecordType, MonitorFormData, MonitorKind } from '@/types';
@@ -56,9 +57,9 @@ export function MonitorForm({ monitor, tagOptions, channels, submitLabel }: Prop
         event.preventDefault();
 
         if (monitor.id) {
-            form.put(`/monitors/${monitor.id}`);
+            form.put(`/monitors/${monitor.id}`, keepErrorsInView);
         } else {
-            form.post('/monitors');
+            form.post('/monitors', keepErrorsInView);
         }
     }
 

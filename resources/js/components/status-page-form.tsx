@@ -6,6 +6,7 @@ import { Section } from '@/components/section';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { keepErrorsInView } from '@/lib/form';
 import { t } from '@/lib/i18n';
 import type { MonitorOption, StatusPageFormData } from '@/types';
 
@@ -29,9 +30,9 @@ export function StatusPageForm({ page, monitors, appHost, submitLabel }: Props) 
         event.preventDefault();
 
         if (page.id) {
-            form.put(`/status-pages/${page.id}`);
+            form.put(`/status-pages/${page.id}`, keepErrorsInView);
         } else {
-            form.post('/status-pages');
+            form.post('/status-pages', keepErrorsInView);
         }
     }
 
