@@ -43,6 +43,16 @@ export function formatRelative(timestamp: string, now = Date.now()): string {
 }
 
 export function formatTimeRange(startSeconds: number, lengthSeconds: number): string {
+    if (lengthSeconds >= 86400) {
+        // Day buckets are cut at midnight UTC, so they are labelled with their UTC date.
+        return new Intl.DateTimeFormat(locale(), {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            timeZone: 'UTC',
+        }).format(new Date(startSeconds * 1000));
+    }
+
     // Buckets longer than an hour span days on the longer periods, so they need a date too.
     const format = new Intl.DateTimeFormat(locale(), {
         ...(lengthSeconds > 3600 ? { month: 'short', day: 'numeric' } : {}),
@@ -72,4 +82,21 @@ export function formatDateTime(timestamp: string): string {
 
 export function formatCount(count: number): string {
     return new Intl.NumberFormat(locale()).format(count);
+}
+
+export function formatSpan(fromTimestamp: string, toTimestamp: string): string {
+    const seconds = Math.max(
+        0,
+        Math.round((new Date(toTimestamp).getTime() - new Date(fromTimestamp).getTime()) / 1000),
+    );
+
+    if (seconds < 60) {
+        return `${seconds}s`;
+    }
+
+    if (seconds < 3600) {
+        return `${Math.round(seconds / 60)}m`;
+    }
+
+    return `${Math.floor(seconds / 3600)}h ${Math.round((seconds % 3600) / 60)}m`;
 }

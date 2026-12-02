@@ -102,3 +102,35 @@ export interface Toast {
     name: string;
     detail?: string;
 }
+
+export interface StatusPageSummary {
+    id: string;
+    name: string;
+    slug: string;
+    published: boolean;
+    monitors_count: number;
+}
+
+export interface StatusPageFormData {
+    id?: string;
+    name: string;
+    slug: string;
+    description: string | null;
+    published: boolean;
+    monitor_ids: string[];
+}
+
+export interface MonitorOption {
+    id: string;
+    name: string;
+    kind: MonitorKind;
+}
+
+export type OverallStatus = 'operational' | 'partial_outage' | 'major_outage' | 'unknown';
+
+export interface PublicStatus {
+    overall: OverallStatus;
+    monitors: { name: string; status: MonitorStatus; paused: boolean; uptime: number | null; buckets: Bucket[] }[];
+    incidents: { monitor: string; started_at: string; resolved_at: string | null }[];
+    generated_at: string;
+}

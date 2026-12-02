@@ -57,5 +57,6 @@ function color(bucket: Bucket): string {
         return 'bg-status-up';
     }
 
-    return bucket.failures === bucket.checks ? 'bg-status-down' : 'bg-status-degraded';
+    // Mostly-failed buckets read as an outage; a few failed checks in a long bucket read as degraded.
+    return bucket.failures * 2 >= bucket.checks ? 'bg-status-down' : 'bg-status-degraded';
 }

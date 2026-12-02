@@ -1,0 +1,138 @@
+import { Head } from '@inertiajs/react';
+import { CircleAlert, CircleCheck, CircleHelp, TriangleAlert, type LucideIcon } from 'lucide-react';
+
+import { Logo } from '@/components/logo';
+import { StatusDot, type DisplayStatus } from '@/components/status-dot';
+import { ThemeToggle } from '@/components/theme-toggle';
+import { UptimeBar } from '@/components/uptime-bar';
+import { useLive } from '@/hooks/use-live';
+import { formatDateTime, formatRelative, formatSpan, formatUptime } from '@/lib/format';
+import { t } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+import type { OverallStatus, PublicStatus } from '@/types';
+
+interface Props {
+    page: { name: string; description: string | null };
+    status: PublicStatus;
+}
+
+const banners: Record<OverallStatus, { icon: LucideIcon; className: string }> = {
+    operational: { icon: CircleCheck, className: 'border-status-up/40 bg-status-up/10 text-status-up' },
+    partial_outage: {
+        icon: TriangleAlert,
+        className: 'border-status-degraded/40 bg-status-degraded/10 text-status-degraded',
+    },
+    major_outage: { icon: CircleAlert, className: 'border-status-down/40 bg-status-down/10 text-status-down' },
+    unknown: { icon: CircleHelp, className: 'bg-card text-muted-foreground' },
+};
+
+const tones: Record<DisplayStatus, string> = {
+    up: 'text-status-up',
+    down: 'text-status-down',
+    pending: 'text-muted-foreground',
+    paused: 'text-muted-foreground',
+};
+
+export default function Show({ page, status }: Props) {
+    useLive(['status'], 30_000);
+
+    const banner = banners[status.overall];
+    const Icon = banner.icon;
+
+    return (
+        <div className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:px-6 sm:py-16">
+            <Head title={page.name} />
+
+            <header className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                    <h1 className="text-2xl font-semibold tracking-tight">{page.name}</h1>
+                    {page.description && <p className="mt-1 text-muted-foreground">{page.description}</p>}
+                </div>
+                <ThemeToggle />
+            </header>
+
+            <div className={cn('mt-8 flex items-center gap-3 rounded-xl border px-5 py-4', banner.className)}>
+                <Icon className="size-6 shrink-0" />
+                <p className="text-lg font-semibold text-foreground">{t(`status.overall.${status.overall}`)}</p>
+                <p className="ml-auto text-sm text-muted-foreground">
+                    {t('status.updated', { time: formatRelative(status.generated_at) })}
+                </p>
+            </div>
+
+            <section className="mt-6 rounded-xl border bg-card">
+                {status.monitors.length === 0 ? (
+                    <p className="px-5 py-10 text-center text-sm text-muted-foreground">{t('status.empty')}</p>
+                ) : (
+                    <ul className="divide-y">
+                        {status.monitors.map((monitor) => {
+                            const state: DisplayStatus = monitor.paused ? 'paused' : monitor.status;
+                            const uptime = formatUptime(monitor.uptime);
+
+                            return (
+                                <li key={monitor.name} className="px-5 py-4">
+                                    <div className="flex items-center gap-3">
+                                        <StatusDot status={state} />
+                                        <span className="truncate font-medium">{monitor.name}</span>
+                                        <span className={cn('ml-auto text-sm font-medium', tones[state])}>
+                                            {t(`status.monitor.${state}`)}
+                                        </span>
+                                    </div>
+                                    <UptimeBar
+                                        buckets={monitor.buckets}
+                                        label={t('monitors.bar.label', { uptime })}
+                                        className="mt-3"
+                                    />
+                                    <div className="mt-2 flex justify-between font-mono text-xs text-subtle">
+                                        <span>{t('status.daysAgo', { count: monitor.buckets.length })}</span>
+                                        <span className="text-muted-foreground">{t('status.uptime', { uptime })}</span>
+                                        <span>{t('status.today')}</span>
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-sm font-semibold">{t('status.incidents')}</h2>
+                {status.incidents.length === 0 ? (
+                    <p className="mt-3 text-sm text-muted-foreground">{t('status.noIncidents')}</p>
+                ) : (
+                    <ul className="mt-3 divide-y rounded-xl border bg-card text-sm">
+                        {status.incidents.map((incident) => (
+                            <li
+                                key={`${incident.monitor}-${incident.started_at}`}
+                                className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3"
+                            >
+                                <StatusDot status={incident.resolved_at ? 'up' : 'down'} still />
+                                <span className="font-medium">{incident.monitor}</span>
+                                <time dateTime={incident.started_at} className="font-mono text-muted-foreground">
+                                    {formatDateTime(incident.started_at)}
+                                </time>
+                                <span
+                                    className={cn(
+                                        'ml-auto',
+                                        incident.resolved_at ? 'text-muted-foreground' : 'font-medium text-status-down',
+                                    )}
+                                >
+                                    {incident.resolved_at
+                                        ? t('status.lasted', {
+                                              duration: formatSpan(incident.started_at, incident.resolved_at),
+                                          })
+                                        : t('status.ongoing')}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </section>
+
+            <footer className="mt-16 flex items-center justify-center gap-1.5 text-xs text-subtle">
+                {t('status.poweredBy')}
+                <Logo className="size-4" />
+                <span className="font-semibold text-muted-foreground">uppybase</span>
+            </footer>
+        </div>
+    );
+}

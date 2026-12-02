@@ -2,7 +2,8 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    command_palette, monitor_pauses, monitors, notification_channel_tests, notification_channels, sessions, setup,
+    command_palette, monitor_pauses, monitors, notification_channel_tests, notification_channels, public_status_pages,
+    sessions, setup, status_pages,
 };
 
 pub fn routes(route: &mut Router) {
@@ -36,9 +37,17 @@ pub fn routes(route: &mut Router) {
             "/notifications/{notification_channel}/test",
             notification_channel_tests::store,
         );
+        route.get("/status-pages", status_pages::index);
+        route.get("/status-pages/create", status_pages::create);
+        route.post("/status-pages", status_pages::store);
+        route.get("/status-pages/{status_page}/edit", status_pages::edit);
+        route.put("/status-pages/{status_page}", status_pages::update);
+        route.delete("/status-pages/{status_page}", status_pages::destroy);
         route.get("/command-palette", command_palette::show);
         route.post("/logout", sessions::destroy);
     });
+
+    route.get("/status/{status_page:slug}", public_status_pages::show);
 
     route.fallback(async || laravel::abort(404));
 }

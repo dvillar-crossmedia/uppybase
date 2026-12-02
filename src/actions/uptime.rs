@@ -3,10 +3,10 @@ use std::collections::HashMap;
 use laravel::db;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// One slice of a monitor's history, aligned to the clock so polling never shifts the bars.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Bucket {
     /// Unix seconds at which the bucket starts.
     pub starts_at: i64,

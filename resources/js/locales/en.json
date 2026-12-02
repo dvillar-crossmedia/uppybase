@@ -3,7 +3,8 @@
         "monitors": "Monitors",
         "account": "Account",
         "logout": "Log out",
-        "notifications": "Notifications"
+        "notifications": "Notifications",
+        "statusPages": "Status pages"
     },
     "theme": {
         "label": "Theme",
@@ -188,7 +189,10 @@
         "channel_deleted": "{name} deleted",
         "channel_test_sent": "Test notification sent to {name}",
         "channel_test_failed": "Could not reach {name}",
-        "dismiss": "Dismiss"
+        "dismiss": "Dismiss",
+        "status_page_created": "{name} created",
+        "status_page_updated": "{name} saved",
+        "status_page_deleted": "{name} deleted"
     },
     "notifications": {
         "title": "Notifications",
@@ -249,5 +253,73 @@
             "confirm": "Delete"
         },
         "cancel": "Cancel"
+    },
+    "statusPages": {
+        "title": "Status pages",
+        "description": "Public pages that show the state of the monitors you choose.",
+        "new": "New status page",
+        "back": "Status pages",
+        "view": "View page",
+        "edit": "Edit",
+        "draft": "Draft",
+        "monitors": "Monitors: {count}",
+        "empty": {
+            "title": "No status pages yet",
+            "description": "Create a page to share the status of your services with customers or your team."
+        },
+        "create": {
+            "title": "New status page",
+            "submit": "Create status page"
+        },
+        "edit_": {
+            "title": "Edit status page",
+            "submit": "Save changes"
+        },
+        "form": {
+            "details": "Details",
+            "name": "Name",
+            "namePlaceholder": "Acme status",
+            "slug": "Address",
+            "slugHint": "Lowercase letters, numbers and dashes.",
+            "description": "Description",
+            "descriptionHint": "Shown under the name on the public page.",
+            "published": "Published",
+            "publishedHint": "Unpublished pages return a 404 to visitors.",
+            "monitors": "Monitors",
+            "monitorsHint": "Visitors see each monitor's name, status and uptime, never its address or error messages.",
+            "noMonitors": "Create a monitor first to add it to a page."
+        },
+        "danger": {
+            "delete": "Delete status page",
+            "deleteDescription": "The public address stops working. Monitors are not affected.",
+            "confirmTitle": "Delete {name}?",
+            "confirmDescription": "Visitors will get a 404 at this address. This cannot be undone.",
+            "confirm": "Delete"
+        },
+        "cancel": "Cancel"
+    },
+    "status": {
+        "overall": {
+            "operational": "All systems operational",
+            "partial_outage": "Partial outage",
+            "major_outage": "Major outage",
+            "unknown": "Status unknown"
+        },
+        "updated": "Updated {time}",
+        "monitor": {
+            "up": "Operational",
+            "down": "Down",
+            "pending": "Pending",
+            "paused": "Paused"
+        },
+        "uptime": "{uptime} uptime",
+        "daysAgo": "{count} days ago",
+        "today": "Today",
+        "incidents": "Incidents in the last 14 days",
+        "noIncidents": "No incidents in the last 14 days.",
+        "ongoing": "Ongoing",
+        "lasted": "Lasted {duration}",
+        "empty": "No services are listed on this page yet.",
+        "poweredBy": "Powered by"
     }
 }

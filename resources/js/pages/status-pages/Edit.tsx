@@ -1,0 +1,70 @@
+import { router } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+
+import { StatusPageForm } from '@/components/status-page-form';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { AppLayout } from '@/layouts/app-layout';
+import { FormPage } from '@/layouts/form-page';
+import { t } from '@/lib/i18n';
+import type { MonitorOption, StatusPageFormData } from '@/types';
+
+interface Props {
+    page: StatusPageFormData & { id: string };
+    monitors: MonitorOption[];
+}
+
+export default function Edit({ page, monitors }: Props) {
+    return (
+        <FormPage title={t('statusPages.edit_.title')} back={{ href: '/status-pages', label: t('statusPages.back') }}>
+            <div className="grid gap-6">
+                <StatusPageForm
+                    key={page.id}
+                    page={page}
+                    monitors={monitors}
+                    submitLabel={t('statusPages.edit_.submit')}
+                />
+
+                <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
+                    <div className="grid gap-1">
+                        <h2 className="text-sm font-semibold">{t('statusPages.danger.delete')}</h2>
+                        <p className="text-sm text-muted-foreground">{t('statusPages.danger.deleteDescription')}</p>
+                    </div>
+                    <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                            <Button variant="destructive">{t('statusPages.danger.delete')}</Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>
+                                    {t('statusPages.danger.confirmTitle', { name: page.name })}
+                                </AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    {t('statusPages.danger.confirmDescription')}
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel>{t('statusPages.cancel')}</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => router.delete(`/status-pages/${page.id}`)}>
+                                    {t('statusPages.danger.confirm')}
+                                </AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
+                </section>
+            </div>
+        </FormPage>
+    );
+}
+
+Edit.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;

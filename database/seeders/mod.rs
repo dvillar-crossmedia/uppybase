@@ -2,7 +2,7 @@ use laravel::db::seeder;
 use laravel::model::{create, row};
 use laravel::prelude::*;
 
-use crate::models::{CheckResult, DnsRecordType, Monitor, MonitorStatus, Probe, User};
+use crate::models::{CheckResult, DnsRecordType, Incident, Monitor, MonitorStatus, Probe, StatusPage, User};
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
@@ -70,6 +70,13 @@ pub async fn demo() -> laravel::Result<()> {
         ),
     ];
 
+    let page = create!(StatusPage::factory() {
+        name: "Example status",
+        slug: "demo",
+        description: "Live status of the example services.",
+    })
+    .await?;
+
     for (seed, (name, probe, base_ms, outage)) in (0..).zip(monitors) {
         let status = if outage.is_down(0) {
             MonitorStatus::Down
@@ -86,6 +93,8 @@ pub async fn demo() -> laravel::Result<()> {
         .await?;
 
         seed_history(&monitor, seed, base_ms, outage).await?;
+        seed_incident(&monitor, outage).await?;
+        page.monitors().attach(&monitor).await?;
     }
 
     create!(Monitor::factory().push() { name: "Nightly backup", next_check_at: never() }).await?;
@@ -115,6 +124,25 @@ impl Outage {
             Outage::Flaky => minutes_ago % 97 == 13,
         }
     }
+}
+
+async fn seed_incident(monitor: &Monitor, outage: Outage) -> laravel::Result<()> {
+    let Outage::Between(from, until) = outage else {
+        return Ok(());
+    };
+
+    let now = laravel::now();
+    let resolved_at = (until > 0).then(|| now.minus(until.minutes()));
+
+    create!(Incident {
+        monitor,
+        cause: "Connection timed out",
+        started_at: now.minus(from.minutes()),
+        resolved_at,
+    })
+    .await?;
+
+    Ok(())
 }
 
 async fn seed_history(monitor: &Monitor, seed: i64, base_ms: i32, outage: Outage) -> laravel::Result<()> {
