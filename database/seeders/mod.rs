@@ -1,12 +1,9 @@
-use laravel::db::seeder;
+use laravel::db::{self, seeder};
 use laravel::model::{create, row};
 use laravel::prelude::*;
 
-use crate::actions::rollups;
-use crate::models::{
-    CheckResult, DnsRecordType, Incident, Monitor, MonitorEnvironment, MonitorGroup, MonitorStatus, Probe, StatusPage,
-    User,
-};
+use crate::actions::{environments, groups, rollups};
+use crate::models::{CheckResult, DnsRecordType, Incident, Monitor, MonitorStatus, Probe, StatusPage, User};
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
@@ -22,8 +19,11 @@ pub async fn database() -> laravel::Result<()> {
 const HISTORY_DAYS: i64 = 30;
 
 /// Monitors with a month of history that the engine keeps checking from then on: `laravel db:seed demo`.
+/// Running it again replaces the demo monitors and the demo status page with a fresh set.
 #[seeder(without_events)]
 pub async fn demo() -> laravel::Result<()> {
+    clear_demo().await?;
+
     let http = |url: &str| Probe::Http {
         url: url.into(),
         expected_status: None,
@@ -33,10 +33,10 @@ pub async fn demo() -> laravel::Result<()> {
 
     // Every target is real, so live checks carry the seeded history on; `.invalid` never resolves and keeps
     // the Checkout outage going.
-    let storefront = create!(MonitorGroup { name: "Storefront" }).await?;
-    let platform = create!(MonitorGroup { name: "Platform" }).await?;
-    let production = create!(MonitorEnvironment { name: "Production" }).await?;
-    let staging = create!(MonitorEnvironment { name: "Staging" }).await?;
+    let storefront = groups::resolve(Some("Storefront")).await?;
+    let platform = groups::resolve(Some("Platform")).await?;
+    let production = environments::resolve(Some("Production")).await?;
+    let staging = environments::resolve(Some("Staging")).await?;
 
     let monitors = [
         ("Marketing site", http("https://example.com"), 180, Outage::None),
@@ -87,8 +87,8 @@ pub async fn demo() -> laravel::Result<()> {
 
     for (seed, (name, probe, base_ms, outage)) in (0..).zip(monitors) {
         let group = match name {
-            "Marketing site" | "Certificate" | "Checkout" => &storefront,
-            _ => &platform,
+            "Marketing site" | "Certificate" | "Checkout" => storefront,
+            _ => platform,
         };
         let status = if outage.is_down(0) {
             MonitorStatus::Down
@@ -100,8 +100,8 @@ pub async fn demo() -> laravel::Result<()> {
             probe,
             status,
             last_checked_at: laravel::now(),
-            group_id: Some(group.id),
-            environment_id: Some(production.id),
+            group_id: group,
+            environment_id: production,
         })
         .await?;
 
@@ -113,18 +113,40 @@ pub async fn demo() -> laravel::Result<()> {
     create!(Monitor::factory().push() {
         name: "Nightly backup",
         next_check_at: never(),
-        environment_id: Some(production.id),
+        environment_id: production,
     })
     .await?;
     create!(Monitor::factory().paused() {
         name: "Staging",
-        group_id: Some(storefront.id),
-        environment_id: Some(staging.id),
+        group_id: storefront,
+        environment_id: staging,
     })
     .await?;
 
     // The history went in bulk, past the per-check rollup, so status pages need it rolled up.
     rollups::rebuild(laravel::now().minus(HISTORY_DAYS.days()).date()).await?;
+
+    Ok(())
+}
+
+const DEMO_MONITORS: [&str; 8] = [
+    "Marketing site",
+    "API",
+    "Postgres",
+    "DNS",
+    "Certificate",
+    "Checkout",
+    "Nightly backup",
+    "Staging",
+];
+
+async fn clear_demo() -> laravel::Result<()> {
+    for name in DEMO_MONITORS {
+        db::query!("DELETE FROM monitors WHERE name = {name}").delete().await?;
+    }
+    db::query!("DELETE FROM status_pages WHERE slug = 'demo'")
+        .delete()
+        .await?;
 
     Ok(())
 }
