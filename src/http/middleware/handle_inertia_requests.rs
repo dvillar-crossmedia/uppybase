@@ -8,7 +8,10 @@ pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
-        let user: Option<User> = request.user().await?;
+        let user: Option<User> = match request.session() {
+            Ok(_) => request.user().await?,
+            Err(_) => None,
+        };
 
         Ok(props! {
             name => laravel::config().app.name.clone(),

@@ -64,6 +64,23 @@ The database, Redis and driver settings are fixed in `compose.yaml`. The app spe
 
 Ping monitors use unprivileged ICMP sockets, so the containers run with every Linux capability dropped. `compose.yaml` sets `net.ipv4.ping_group_range` for this.
 
+### Custom status page domains
+
+A status page can have its own domain, such as `status.acme.com`, set in its form. That domain then shows the page at `/` and nothing else: the dashboard, login and API are not reachable on it. `/status/<address>` on your main URL keeps working.
+
+1. **DNS**: add a `CNAME` record for the domain pointing to the host in `APP_URL`, or an `A`/`AAAA` record with your server's IP address.
+2. **Reverse proxy and HTTPS**: uppybase doesn't issue certificates, so the proxy in front of it must answer for the domain. With [Caddy](https://caddyserver.com), list it next to your main URL and Caddy fetches the certificates itself:
+
+    ```caddy
+    uptime.example.com, status.acme.com {
+        reverse_proxy localhost:8000
+    }
+    ```
+
+    Caddy passes the original `Host` along, which is how uppybase tells the domains apart. Set `TRUSTED_PROXIES` as described above so it also knows the visit used HTTPS.
+
+No extra environment variables are needed. In production uppybase answers only the host in `APP_URL`, its subdomains and the custom domains of status pages, and rejects other hosts with `400 Bad Request`. A domain whose page is unpublished answers `404`. Don't set `SESSION_DOMAIN` to a parent domain that a custom domain shares.
+
 ### Upgrading
 
 Re-run the install command, or from the install directory:

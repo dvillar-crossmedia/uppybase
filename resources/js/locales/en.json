@@ -5,6 +5,7 @@
         "logout": "Log out",
         "notifications": "Notifications",
         "statusPages": "Status pages",
+        "maintenance": "Maintenance",
         "apiKeys": "API keys",
         "team": "Team",
         "settings": "Settings"
@@ -42,6 +43,66 @@
             "passwordHint": "At least 8 characters.",
             "passwordConfirmation": "Confirm password",
             "submit": "Create account"
+        }
+    },
+    "security": {
+        "title": "Security",
+        "description": "Protect your account with a second step when you log in.",
+        "twoFactor": {
+            "title": "Two-factor authentication",
+            "on": "On",
+            "off": "Off",
+            "enabledDescription": "After your password, you enter a code from your authenticator app.",
+            "disabledDescription": "Ask for a code from an authenticator app, such as 1Password, Authy or Google Authenticator, after your password.",
+            "enable": "Turn on",
+            "disable": "Turn off",
+            "recoveryCodesLeft": "Recovery codes left: {count}",
+            "regenerate": "New recovery codes"
+        },
+        "setup": {
+            "title": "Set up two-factor authentication",
+            "description": "Scan the QR code with your authenticator app, then enter the 6-digit code it shows.",
+            "qrAlt": "QR code for your authenticator app",
+            "manual": "Can't scan it? Enter this key instead.",
+            "code": "Code",
+            "confirm": "Turn on",
+            "cancel": "Cancel"
+        },
+        "recovery": {
+            "title": "Save your recovery codes",
+            "description": "Each code logs you in once if you lose your device. Keep them somewhere safe; they will not be shown again.",
+            "copy": "Copy recovery codes",
+            "done": "I saved them"
+        },
+        "password": {
+            "label": "Password",
+            "disableTitle": "Turn off two-factor authentication?",
+            "disableDescription": "Enter your password to confirm. Logging in will only ask for your password.",
+            "disableSubmit": "Turn off",
+            "regenerateTitle": "Create new recovery codes?",
+            "regenerateDescription": "Enter your password to confirm. Your current recovery codes stop working.",
+            "regenerateSubmit": "Create codes",
+            "cancel": "Cancel"
+        },
+        "challenge": {
+            "title": "Two-factor authentication",
+            "description": "Enter the 6-digit code from your authenticator app.",
+            "recoveryDescription": "Enter one of your recovery codes. Each code works once.",
+            "code": "Code",
+            "recoveryCode": "Recovery code",
+            "useRecovery": "Use a recovery code",
+            "useApp": "Use your authenticator app",
+            "submit": "Continue",
+            "back": "Back to log in",
+            "expired": "That took too long. Please log in again."
+        },
+        "reset": {
+            "badge": "2FA",
+            "open": "Reset 2FA",
+            "title": "Reset two-factor authentication for {name}?",
+            "description": "They can log in with only their password until they turn it on again. Do this when they lost their device.",
+            "confirm": "Reset",
+            "cancel": "Cancel"
         }
     },
     "monitors": {
@@ -175,6 +236,35 @@
             },
             "min": "Min: {duration}",
             "max": "Max: {duration}"
+        },
+        "tags": {
+            "label": "Tags",
+            "hint": "Press Enter to add a tag. Click a tag's dot to change its color; every monitor with that tag shares it.",
+            "placeholder": "Add a tag…",
+            "remove": "Remove {name}",
+            "recolor": "Change the color of {name}, now {color}",
+            "filter": "Filter by tag",
+            "all": "All",
+            "color": {
+                "slate": "slate",
+                "blue": "blue",
+                "cyan": "cyan",
+                "indigo": "indigo",
+                "pink": "pink",
+                "orange": "orange"
+            }
+        },
+        "alerts": {
+            "title": "Alerts",
+            "description": "Which notification channels hear when this monitor goes down or comes back up.",
+            "scope": "Channels to alert",
+            "all": "All channels",
+            "selected": "Selected channels",
+            "allHint": "Every enabled channel, including ones added later.",
+            "none": "No enabled channel is selected, so this monitor alerts nobody.",
+            "disabled": "Disabled",
+            "noChannels": "There are no notification channels yet.",
+            "createChannel": "Add a channel"
         }
     },
     "palette": {
@@ -210,7 +300,13 @@
         "user_deleted": "{name} removed",
         "invitation_revoked": "Invitation for {name} revoked",
         "monitor_paused": "{name} is paused and will not be checked",
-        "monitor_resumed": "{name} resumed"
+        "monitor_resumed": "{name} resumed",
+        "maintenance_created": "{name} planned",
+        "maintenance_updated": "{name} saved",
+        "maintenance_deleted": "{name} deleted",
+        "two_factor_enabled": "Two-factor authentication is on",
+        "two_factor_disabled": "Two-factor authentication is off",
+        "two_factor_reset": "Two-factor authentication reset for {name}"
     },
     "notifications": {
         "title": "Notifications",
@@ -314,7 +410,81 @@
             "confirmDescription": "Visitors will get a 404 at this address. This cannot be undone.",
             "confirm": "Delete"
         },
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "domain": {
+            "title": "Custom domain",
+            "description": "Optionally serve this page at its own address, such as status.example.com.",
+            "label": "Domain",
+            "placeholder": "status.example.com",
+            "hint": "A host name only, without https://, a path or a port.",
+            "address": "Visitors will find this page at",
+            "setupTitle": "Before the domain works",
+            "dns": "Add a DNS record for the domain: a CNAME pointing to {host}, or an A or AAAA record with this server's IP address.",
+            "tls": "uppybase doesn't issue certificates. The reverse proxy in front of it, such as Caddy, must serve HTTPS for this domain.",
+            "fallback": "{path} keeps working, also while the DNS record isn't in place yet."
+        }
+    },
+    "maintenance": {
+        "title": "Maintenance",
+        "description": "While a window is in progress its monitors are not checked, raise no incidents or alerts, and show as under maintenance.",
+        "new": "Plan maintenance",
+        "back": "Maintenance",
+        "edit": "Edit",
+        "status": "Maintenance",
+        "allMonitors": "All monitors",
+        "state": {
+            "active": "In progress",
+            "upcoming": "Upcoming",
+            "past": "Past"
+        },
+        "empty": {
+            "title": "No maintenance planned",
+            "description": "Plan a window before working on a service, so the downtime raises no incidents or alerts."
+        },
+        "create": {
+            "title": "Plan maintenance",
+            "submit": "Plan maintenance"
+        },
+        "edit_": {
+            "title": "Edit maintenance",
+            "submit": "Save changes"
+        },
+        "form": {
+            "details": "Details",
+            "title": "Title",
+            "titlePlaceholder": "Database upgrade",
+            "description": "Description",
+            "descriptionHint": "Public: visitors of every status page that lists a covered monitor can read it.",
+            "schedule": "Schedule",
+            "scheduleHint": "Times are in your time zone, {zone}. Checks resume as soon as the window ends.",
+            "startsAt": "Starts",
+            "endsAt": "Ends",
+            "monitors": "Monitors",
+            "monitorsHint": "Covered monitors are not checked during the window.",
+            "allMonitors": "All monitors",
+            "allMonitorsHint": "Also covers monitors added later.",
+            "noMonitors": "There are no monitors yet."
+        },
+        "danger": {
+            "delete": "Delete window",
+            "deleteDescription": "Remove this window. If it is in progress, its monitors are checked again right away.",
+            "confirmTitle": "Delete {name}?",
+            "confirmDescription": "The window disappears from the dashboard and status pages. This cannot be undone.",
+            "confirm": "Delete"
+        },
+        "cancel": "Cancel",
+        "monitor": {
+            "title": "Planned maintenance",
+            "active": "In progress, ends {time}",
+            "upcoming": "Starts {time}"
+        },
+        "public": {
+            "overall": "Under maintenance",
+            "monitor": "Maintenance",
+            "title": "Scheduled maintenance",
+            "inProgress": "In progress",
+            "affects": "Affects {monitors}"
+        }
     },
     "status": {
         "overall": {
@@ -418,6 +588,7 @@
         "title": "Settings",
         "team": "Team",
         "apiKeys": "API keys",
+        "security": "Security",
         "done": "Done"
     }
 }

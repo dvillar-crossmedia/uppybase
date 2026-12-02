@@ -1,12 +1,14 @@
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::str::Uuid;
 
 use crate::actions::probes::Outcome;
-use crate::actions::rollups;
+use crate::actions::tags::{self, TagChoice};
+use crate::actions::{maintenance, rollups};
 use crate::events::MonitorStatusChanged;
 use crate::jobs::CheckMonitor;
-use crate::models::{CheckResult, Incident, Monitor, MonitorStatus, Probe};
+use crate::models::{CheckResult, Incident, Monitor, MonitorStatus, NotificationChannel, Probe};
 
 /// Everything a person or API client chooses about a monitor.
 pub struct MonitorSettings {
@@ -15,6 +17,12 @@ pub struct MonitorSettings {
     pub interval_seconds: i32,
     pub timeout_seconds: i32,
     pub retries: i32,
+    /// `None` leaves the monitor's tags as they are.
+    pub tags: Option<Vec<TagChoice>>,
+    /// `None` keeps the current choice; a new monitor alerts every channel.
+    pub alert_all_channels: Option<bool>,
+    /// The channels alerted when not all of them are. `None` keeps the current selection.
+    pub notification_channel_ids: Option<Vec<Uuid>>,
 }
 
 impl MonitorSettings {
@@ -65,7 +73,7 @@ pub async fn create(settings: MonitorSettings) -> laravel::Result<Monitor> {
     let push_token = (settings.probe == Probe::Push).then(|| laravel::str::random(32));
     let next_check_at = settings.first_deadline();
 
-    create!(Monitor {
+    let monitor = create!(Monitor {
         name: settings.name,
         probe: settings.probe,
         interval_seconds: settings.interval_seconds,
@@ -73,8 +81,13 @@ pub async fn create(settings: MonitorSettings) -> laravel::Result<Monitor> {
         retries: settings.retries,
         push_token,
         next_check_at,
+        alert_all_channels: settings.alert_all_channels.unwrap_or(true),
     })
-    .await
+    .await?;
+
+    relate(&monitor, settings.tags, settings.notification_channel_ids).await?;
+
+    Ok(monitor)
 }
 
 pub async fn update(mut monitor: Monitor, settings: MonitorSettings) -> laravel::Result<Monitor> {
@@ -92,19 +105,59 @@ pub async fn update(mut monitor: Monitor, settings: MonitorSettings) -> laravel:
         retries: settings.retries,
         push_token,
         next_check_at,
+        alert_all_channels: settings.alert_all_channels.unwrap_or(monitor.alert_all_channels),
     })
     .await?;
+
+    relate(&monitor, settings.tags, settings.notification_channel_ids).await?;
 
     Ok(monitor)
 }
 
+pub async fn delete(monitor: Monitor) -> laravel::Result<()> {
+    monitor.delete().await?;
+
+    tags::prune().await
+}
+
+async fn relate(
+    monitor: &Monitor,
+    tag_choices: Option<Vec<TagChoice>>,
+    channel_ids: Option<Vec<Uuid>>,
+) -> laravel::Result<()> {
+    if let Some(choices) = tag_choices {
+        monitor.tags().sync(&tags::resolve(choices).await?).await?;
+        tags::prune().await?;
+    }
+
+    // Ids of channels deleted while the form was open are dropped instead of failing the save...
+    if let Some(ids) = channel_ids {
+        let ids: Vec<Uuid> = NotificationChannel::find_many(ids)
+            .await?
+            .iter()
+            .map(|channel| channel.id)
+            .collect();
+
+        monitor.notification_channels().sync(&ids).await?;
+    }
+
+    Ok(())
+}
+
 pub async fn dispatch_due() -> laravel::Result<()> {
+    let maintenance = maintenance::current().await?;
+    maintenance::hold_due(&maintenance).await?;
+
     let due = Monitor::query()
         .filter(Monitor::paused.eq(false) & Monitor::next_check_at.le(laravel::now().timestamp()))
         .get()
         .await?;
 
     for monitor in due {
+        if maintenance.covers(monitor.id) {
+            continue;
+        }
+
         if claim(&monitor).await? {
             CheckMonitor { monitor_id: monitor.id }.dispatch().await?;
         }
@@ -172,6 +225,10 @@ pub async fn record(mut monitor: Monitor, outcome: Outcome) -> laravel::Result<M
 }
 
 pub async fn record_heartbeat(mut monitor: Monitor) -> laravel::Result<Monitor> {
+    if maintenance::current().await?.covers(monitor.id) {
+        return Ok(monitor);
+    }
+
     let grace = (monitor.interval_seconds + monitor.timeout_seconds).seconds();
     update!(monitor {
         next_check_at: laravel::now().plus(grace)
@@ -179,6 +236,23 @@ pub async fn record_heartbeat(mut monitor: Monitor) -> laravel::Result<Monitor> 
     .await?;
 
     record(monitor, Outcome::up(None, None)).await
+}
+
+/// A push monitor cannot be expected to report in during maintenance, so its silence only counts from the window's end.
+/// Returns whether the deadline moved.
+pub async fn defer_push_after_maintenance(monitor: &mut Monitor) -> laravel::Result<bool> {
+    let grace = (monitor.interval_seconds + monitor.timeout_seconds).seconds();
+
+    let Some(ended_at) = maintenance::ended_within(monitor.id, grace).await? else {
+        return Ok(false);
+    };
+
+    update!(monitor {
+        next_check_at: ended_at.checked_add(grace)?
+    })
+    .await?;
+
+    Ok(true)
 }
 
 /// Opens an incident when the monitor goes down and closes it on recovery. A first successful check has nothing to close.

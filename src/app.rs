@@ -1,11 +1,12 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::{SecurityHeaders, TrustHosts};
 use laravel::prelude::*;
 use laravel::{Application, inertia, model};
 use serde_json::json;
 
 use crate::config::mail::Smtp;
 use crate::config::proxies::Proxies;
-use crate::http::middleware::HandleInertiaRequests;
+use crate::http::middleware::{HandleInertiaRequests, host_of, serve_custom_domains};
 use crate::models::User;
 use crate::routes;
 use crate::support::smtp::SmtpTransport;
@@ -31,19 +32,30 @@ pub fn configure() -> ApplicationBuilder {
                 middleware.trust_proxies(proxies.list());
             }
 
+            // Custom domains take TrustHosts' place, right after SecurityHeaders, so rejections keep those headers.
+            middleware
+                .remove::<TrustHosts>()
+                .remove::<SecurityHeaders>()
+                .prepend(serve_custom_domains)
+                .prepend(SecurityHeaders);
+
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })
         .with_errors(|errors, _| {
-            // A wrong method is refused before any route matches, so an API client would otherwise get an HTML page...
+            // A wrong method is refused before any route matches, so an API client would otherwise get an HTML page.
+            // Custom status page domains keep their plain 404s, which say nothing about what the app serves...
             errors.respond(|response, _error, request| {
                 let is_html = response
                     .headers()
                     .get("content-type")
                     .is_some_and(|value| value.as_bytes().starts_with(b"text/html"));
+                let is_app_host = request
+                    .host()
+                    .eq_ignore_ascii_case(&host_of(&laravel::config().app.url));
 
-                if !request.path().starts_with("/api/") || !is_html {
+                if !request.path().starts_with("/api/") || !is_html || !is_app_host {
                     return response;
                 }
 

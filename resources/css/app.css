@@ -28,6 +28,12 @@
     --color-status-down: var(--status-down);
     --color-status-maintenance: var(--status-maintenance);
     --color-status-paused: var(--status-paused);
+    --color-tag-slate: var(--tag-slate);
+    --color-tag-blue: var(--tag-blue);
+    --color-tag-cyan: var(--tag-cyan);
+    --color-tag-indigo: var(--tag-indigo);
+    --color-tag-pink: var(--tag-pink);
+    --color-tag-orange: var(--tag-orange);
 
     /* shadcn/ui reads these names, so components added with its CLI pick up the brand tokens. */
     --color-background: var(--bg);

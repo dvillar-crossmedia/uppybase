@@ -4,6 +4,7 @@ use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 use crate::actions::status_pages::{self as status_page_actions, StatusPageSettings};
+use crate::http::middleware::host_of;
 use crate::http::toast;
 use crate::models::{Monitor, StatusPage};
 
@@ -19,6 +20,13 @@ pub struct StatusPageForm {
     description: Option<String>,
     published: Option<bool>,
     monitor_ids: Option<Vec<Uuid>>,
+    #[transform(lowercase)]
+    #[validate(
+        max_length(253),
+        regex(r"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\z")
+            .message("Enter a domain name such as status.example.com, without https://, a path or a port.")
+    )]
+    custom_domain: Option<String>,
 }
 
 pub async fn index() -> laravel::Result<Page> {
@@ -37,6 +45,7 @@ pub async fn index() -> laravel::Result<Page> {
                 "name": page.name,
                 "slug": page.slug,
                 "published": page.published,
+                "custom_domain": page.custom_domain,
                 "monitors_count": page.monitors.count(),
             })
         })
@@ -49,8 +58,9 @@ pub async fn create() -> laravel::Result<Page> {
     Ok(inertia::render(
         "status-pages/Create",
         props! {
-            page => json!({ "name": "", "slug": "", "description": "", "published": true, "monitor_ids": [] }),
+            page => json!({ "name": "", "slug": "", "description": "", "published": true, "monitor_ids": [], "custom_domain": "" }),
             monitors => monitor_options().await?,
+            app_host => host_of(&laravel::config().app.url),
         },
     ))
 }
@@ -82,8 +92,10 @@ pub async fn edit(status_page: StatusPage) -> laravel::Result<Page> {
                 "description": status_page.description,
                 "published": status_page.published,
                 "monitor_ids": monitor_ids,
+                "custom_domain": status_page.custom_domain,
             }),
             monitors => monitor_options().await?,
+            app_host => host_of(&laravel::config().app.url),
         },
     ))
 }
@@ -111,11 +123,12 @@ impl StatusPageForm {
             description: self.description,
             published: self.published,
             monitor_ids: self.monitor_ids,
+            custom_domain: self.custom_domain,
         }
     }
 }
 
-async fn monitor_options() -> laravel::Result<Vec<Value>> {
+pub async fn monitor_options() -> laravel::Result<Vec<Value>> {
     let monitors = Monitor::query()
         .order_by(Monitor::name.asc())
         .order_by(Monitor::id.asc())

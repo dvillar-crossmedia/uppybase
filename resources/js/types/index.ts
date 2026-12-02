@@ -1,3 +1,5 @@
+import type { PublicMaintenance } from '@/types/maintenance';
+
 export type Role = 'admin' | 'viewer';
 
 export interface AuthUser {
@@ -5,6 +7,8 @@ export interface AuthUser {
     name: string;
     email: string;
     role: Role;
+    /** Only on the Team page; whether two-factor authentication is on. */
+    two_factor_confirmed_at?: string | null;
 }
 
 export interface Invitation {
@@ -42,6 +46,7 @@ export interface MonitorSummary {
     target: string | null;
     status: MonitorStatus;
     paused: boolean;
+    maintenance: boolean;
     last_checked_at: string | null;
     status_changed_at: string | null;
     interval_seconds: number;
@@ -50,6 +55,7 @@ export interface MonitorSummary {
     uptime: number | null;
     avg_response_ms: number | null;
     buckets: Bucket[];
+    tags: import('@/types/tags').Tag[];
 }
 
 export type DnsRecordType = 'A' | 'AAAA' | 'CNAME' | 'MX' | 'NS' | 'TXT';
@@ -72,6 +78,9 @@ export interface MonitorFormData {
     record_type?: DnsRecordType | null;
     expected?: string | null;
     min_days_remaining?: number | '' | null;
+    tags: import('@/types/tags').TagChoice[];
+    alert_all_channels: boolean;
+    notification_channel_ids: string[];
 }
 
 export type Range = '24h' | '7d' | '30d';
@@ -119,6 +128,7 @@ export interface StatusPageSummary {
     slug: string;
     published: boolean;
     monitors_count: number;
+    custom_domain: string | null;
 }
 
 export interface StatusPageFormData {
@@ -128,6 +138,7 @@ export interface StatusPageFormData {
     description: string | null;
     published: boolean;
     monitor_ids: string[];
+    custom_domain: string | null;
 }
 
 export interface MonitorOption {
@@ -136,12 +147,20 @@ export interface MonitorOption {
     kind: MonitorKind;
 }
 
-export type OverallStatus = 'operational' | 'partial_outage' | 'major_outage' | 'unknown';
+export type OverallStatus = 'operational' | 'partial_outage' | 'major_outage' | 'maintenance' | 'unknown';
 
 export interface PublicStatus {
     overall: OverallStatus;
-    monitors: { name: string; status: MonitorStatus; paused: boolean; uptime: number | null; buckets: Bucket[] }[];
+    monitors: {
+        name: string;
+        status: MonitorStatus;
+        paused: boolean;
+        maintenance: boolean;
+        uptime: number | null;
+        buckets: Bucket[];
+    }[];
     incidents: { monitor: string; started_at: string; resolved_at: string | null }[];
+    maintenance: PublicMaintenance[];
     generated_at: string;
 }
 

@@ -165,3 +165,71 @@ async fn viewers_cannot_change_status_pages(app: Application) -> laravel::Result
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_custom_domain_is_validated_like_the_form_and_returned(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().create().await?;
+    let token = token_for(&admin).await?;
+    create!(StatusPage::factory() { slug: "taken", custom_domain: "status.taken.test" }).await?;
+    let app_host = app::http::middleware::host_of(&laravel::config().app.url);
+
+    for domain in [
+        "https://status.acme.test",
+        "status.acme.test/path",
+        "status.taken.test",
+        app_host.as_str(),
+    ] {
+        app.post("/api/v1/status-pages")
+            .token(&token)
+            .json(json!({ "name": "Acme", "slug": "acme", "custom_domain": domain }))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["custom_domain"]);
+    }
+
+    let created = app
+        .post("/api/v1/status-pages")
+        .token(&token)
+        .json(json!({ "name": "Acme", "slug": "acme", "published": true, "custom_domain": "Status.Acme.TEST" }))
+        .await;
+    created
+        .assert_created()
+        .assert_json_path("custom_domain", "status.acme.test");
+
+    let id = created.json()["id"].as_str().unwrap().to_string();
+    app.get("/").header("host", "status.acme.test").await.assert_ok();
+
+    app.put(format!("/api/v1/status-pages/{id}"))
+        .token(&token)
+        .json(json!({ "name": "Acme", "slug": "acme" }))
+        .await
+        .assert_ok()
+        .assert_json_path("custom_domain", json!(null));
+    app.get("/").header("host", "status.acme.test").await.assert_status(400);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_api_stays_out_of_reach_on_a_custom_domain(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().create().await?;
+    let token = token_for(&admin).await?;
+    create!(StatusPage::factory() { slug: "acme", custom_domain: "status.acme.test" }).await?;
+    let host = "status.acme.test";
+
+    for response in [
+        app.get("/api/v1/openapi.json").header("host", host).await,
+        app.get("/api/v1/monitors").header("host", host).token(&token).await,
+        app.patch("/api/v1/monitors").header("host", host).token(&token).await,
+        app.get("/api/v1/nope").header("host", host).await,
+        app.post("/api/push/nope").header("host", host).await,
+    ] {
+        response
+            .assert_not_found()
+            .assert_dont_see("openapi")
+            .assert_dont_see("Unauthenticated")
+            .assert_header_missing("x-ratelimit-limit");
+    }
+
+    Ok(())
+}

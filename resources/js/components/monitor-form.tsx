@@ -2,14 +2,17 @@ import { Link, useForm } from '@inertiajs/react';
 import { Cable, Globe, HeartPulse, Radar, ShieldCheck, Signpost, type LucideIcon } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
 
+import { AlertChannelPicker } from '@/components/alert-channel-picker';
 import { Field } from '@/components/field';
 import { Section } from '@/components/section';
 import { Segmented } from '@/components/segmented';
+import { TagInput } from '@/components/tag-input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import type { DnsRecordType, MonitorFormData, MonitorKind } from '@/types';
+import type { Channel, DnsRecordType, MonitorFormData, MonitorKind } from '@/types';
+import type { Tag } from '@/types/tags';
 
 const kinds: { value: MonitorKind; icon: LucideIcon }[] = [
     { value: 'http', icon: Globe },
@@ -24,10 +27,12 @@ const recordTypes = (['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT'] as const).map((va
 
 interface Props {
     monitor: MonitorFormData;
+    tagOptions: Tag[];
+    channels: Channel[];
     submitLabel: string;
 }
 
-export function MonitorForm({ monitor, submitLabel }: Props) {
+export function MonitorForm({ monitor, tagOptions, channels, submitLabel }: Props) {
     const form = useForm<MonitorFormData>({
         url: '',
         expected_status: '',
@@ -43,6 +48,9 @@ export function MonitorForm({ monitor, submitLabel }: Props) {
     });
     const { data, errors } = form;
     const isPush = data.kind === 'push';
+    const tagError = Object.entries(errors as Record<string, string | undefined>).find(([key]) =>
+        key.startsWith('tags'),
+    )?.[1];
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -108,6 +116,14 @@ export function MonitorForm({ monitor, submitLabel }: Props) {
                     {...text('name')}
                     label={t('monitors.form.name')}
                     placeholder={t('monitors.form.namePlaceholder')}
+                />
+
+                <TagInput
+                    id="tags"
+                    value={data.tags}
+                    options={tagOptions}
+                    error={tagError}
+                    onChange={(tags) => form.setData('tags', tags)}
                 />
 
                 {data.kind === 'http' && (
@@ -238,6 +254,17 @@ export function MonitorForm({ monitor, submitLabel }: Props) {
                         />
                     </div>
                 )}
+            </Section>
+
+            <Section title={t('monitors.alerts.title')} description={t('monitors.alerts.description')}>
+                <AlertChannelPicker
+                    channels={channels}
+                    all={data.alert_all_channels}
+                    selected={data.notification_channel_ids}
+                    onChange={(all, selected) =>
+                        form.setData({ ...data, alert_all_channels: all, notification_channel_ids: selected })
+                    }
+                />
             </Section>
 
             <div className="flex items-center justify-end gap-2">

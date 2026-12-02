@@ -17,6 +17,7 @@ pub struct StatusPageResource {
     published: bool,
     /// Where visitors see the page while it is published.
     url: String,
+    custom_domain: Option<String>,
     monitor_ids: Vec<Uuid>,
     created_at: Timestamp,
     updated_at: Timestamp,
@@ -36,6 +37,7 @@ impl StatusPageResource {
             slug: page.slug,
             description: page.description,
             published: page.published,
+            custom_domain: page.custom_domain,
             created_at: page.created_at,
             updated_at: page.updated_at,
         })

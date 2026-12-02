@@ -24,6 +24,7 @@ import type { SharedProps } from '@/types';
 const navigation = [
     { href: '/', label: t('nav.monitors'), section: '/monitors', adminOnly: false },
     { href: '/status-pages', label: t('nav.statusPages'), section: '/status-pages', adminOnly: true },
+    { href: '/maintenance', label: t('nav.maintenance'), section: '/maintenance', adminOnly: false },
     { href: '/notifications', label: t('nav.notifications'), section: '/notifications', adminOnly: true },
     { href: '/settings', label: t('nav.settings'), section: '/settings', adminOnly: false },
 ];

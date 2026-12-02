@@ -6,7 +6,9 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 
+use crate::actions::maintenance::{self, Maintenance};
 use crate::actions::uptime::{self, Bucket};
+use crate::http::middleware::host_of;
 use crate::models::{Incident, Monitor, MonitorStatus, StatusPage};
 
 const HISTORY_DAYS: i64 = 90;
@@ -18,6 +20,7 @@ pub struct PublicStatus {
     pub overall: Overall,
     pub monitors: Vec<PublicMonitor>,
     pub incidents: Vec<PublicIncident>,
+    pub maintenance: Vec<PublicMaintenance>,
     pub generated_at: Timestamp,
 }
 
@@ -27,6 +30,7 @@ pub enum Overall {
     Operational,
     PartialOutage,
     MajorOutage,
+    Maintenance,
     Unknown,
 }
 
@@ -35,6 +39,7 @@ pub struct PublicMonitor {
     pub name: String,
     pub status: MonitorStatus,
     pub paused: bool,
+    pub maintenance: bool,
     pub uptime: Option<f64>,
     pub buckets: Vec<Bucket>,
 }
@@ -46,9 +51,29 @@ pub struct PublicIncident {
     pub resolved_at: Option<Timestamp>,
 }
 
+/// Planned work that touches at least one monitor on the page, named only by the page's own monitors.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PublicMaintenance {
+    pub title: String,
+    pub description: Option<String>,
+    pub starts_at: Timestamp,
+    pub ends_at: Timestamp,
+    pub active: bool,
+    pub monitors: Vec<String>,
+}
+
 /// A public page can be hit by anyone, so its 90-day aggregation is computed at most twice a minute.
 pub async fn public_status(page: &StatusPage) -> laravel::Result<PublicStatus> {
     cache::remember(&page.cache_key(), 30.seconds(), async || summarize(page).await).await
+}
+
+/// Planned maintenance changes what every page shows, so all cached payloads are dropped.
+pub async fn forget_all() -> laravel::Result<()> {
+    for page in StatusPage::query().get().await? {
+        cache::forget(&page.cache_key()).await?;
+    }
+
+    Ok(())
 }
 
 async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
@@ -58,7 +83,9 @@ async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
 
     let mut history = uptime::daily_history(&ids, HISTORY_DAYS).await?;
     let incidents = recent_incidents(&monitors, &ids).await?;
-    let overall = overall(&monitors);
+    let current = maintenance::current().await?;
+    let overall = overall(&monitors, &current);
+    let maintenance = planned_maintenance(&monitors).await?;
 
     let monitors = monitors
         .into_iter()
@@ -71,6 +98,7 @@ async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
                 name: monitor.name,
                 status: monitor.status,
                 paused: monitor.paused,
+                maintenance: current.covers(monitor.id),
                 uptime: (checks > 0).then(|| (checks - failures) as f64 / checks as f64),
                 buckets,
             }
@@ -81,6 +109,7 @@ async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
         overall,
         monitors,
         incidents,
+        maintenance,
         generated_at: laravel::now().timestamp(),
     })
 }
@@ -109,8 +138,37 @@ async fn recent_incidents(monitors: &[Monitor], ids: &[Uuid]) -> laravel::Result
         .collect())
 }
 
-fn overall(monitors: &[Monitor]) -> Overall {
-    let active: Vec<&Monitor> = monitors.iter().filter(|monitor| !monitor.paused).collect();
+async fn planned_maintenance(monitors: &[Monitor]) -> laravel::Result<Vec<PublicMaintenance>> {
+    let windows = maintenance::ahead().await?;
+
+    Ok(windows
+        .iter()
+        .filter_map(|window| {
+            let covered: Vec<String> = monitors
+                .iter()
+                .filter(|monitor| window.covers(monitor.id))
+                .map(|monitor| monitor.name.clone())
+                .collect();
+
+            (!covered.is_empty()).then(|| PublicMaintenance {
+                title: window.title.clone(),
+                description: window.description.clone(),
+                starts_at: window.starts_at,
+                ends_at: window.ends_at,
+                active: window.is_active(),
+                monitors: covered,
+            })
+        })
+        .take(10)
+        .collect())
+}
+
+// Monitors under maintenance are left out like paused ones, so planned work never reads as an outage...
+fn overall(monitors: &[Monitor], maintenance: &Maintenance) -> Overall {
+    let (under_maintenance, active): (Vec<&Monitor>, Vec<&Monitor>) = monitors
+        .iter()
+        .filter(|monitor| !monitor.paused)
+        .partition(|monitor| maintenance.covers(monitor.id));
     let down = active
         .iter()
         .filter(|monitor| monitor.status == MonitorStatus::Down)
@@ -121,6 +179,7 @@ fn overall(monitors: &[Monitor]) -> Overall {
         .count();
 
     match (down, up) {
+        (0, 0) if !under_maintenance.is_empty() => Overall::Maintenance,
         (0, 0) => Overall::Unknown,
         (0, _) => Overall::Operational,
         (down, _) if down == active.len() => Overall::MajorOutage,
@@ -135,16 +194,20 @@ pub struct StatusPageSettings {
     pub description: Option<String>,
     pub published: Option<bool>,
     pub monitor_ids: Option<Vec<Uuid>>,
+    /// Like `description`, left out means none.
+    pub custom_domain: Option<String>,
 }
 
 pub async fn create(settings: StatusPageSettings) -> laravel::Result<StatusPage> {
     ensure_slug_is_free(&settings.slug, None).await?;
+    ensure_domain_is_free(settings.custom_domain.as_deref(), None).await?;
 
     let page = create!(StatusPage {
         name: settings.name,
         slug: settings.slug,
         description: settings.description,
         published: settings.published.unwrap_or(false),
+        custom_domain: settings.custom_domain,
     })
     .await?;
 
@@ -156,6 +219,7 @@ pub async fn create(settings: StatusPageSettings) -> laravel::Result<StatusPage>
 
 pub async fn update(mut page: StatusPage, settings: StatusPageSettings) -> laravel::Result<StatusPage> {
     ensure_slug_is_free(&settings.slug, Some(page.id)).await?;
+    ensure_domain_is_free(settings.custom_domain.as_deref(), Some(page.id)).await?;
 
     let published = settings.published.unwrap_or(page.published);
     update!(page {
@@ -163,6 +227,7 @@ pub async fn update(mut page: StatusPage, settings: StatusPageSettings) -> larav
         slug: settings.slug,
         description: settings.description,
         published,
+        custom_domain: settings.custom_domain,
     })
     .await?;
 
@@ -187,6 +252,24 @@ async fn ensure_slug_is_free(slug: &str, own_id: Option<Uuid>) -> laravel::Resul
 
     if holder.is_some_and(|page| Some(page.id) != own_id) {
         invalid!(slug => "This address is already used by another status page.");
+    }
+
+    Ok(())
+}
+
+async fn ensure_domain_is_free(domain: Option<&str>, own_id: Option<Uuid>) -> laravel::Result<()> {
+    let Some(domain) = domain else {
+        return Ok(());
+    };
+
+    if domain == host_of(&laravel::config().app.url) {
+        invalid!(custom_domain => "This is the address of uppybase itself.");
+    }
+
+    let holder = StatusPage::first_where(StatusPage::custom_domain.eq(domain)).await?;
+
+    if holder.is_some_and(|page| Some(page.id) != own_id) {
+        invalid!(custom_domain => "This domain is already used by another status page.");
     }
 
     Ok(())

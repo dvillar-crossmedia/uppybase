@@ -2,7 +2,9 @@ import { Head, Link } from '@inertiajs/react';
 import { Activity, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { StatusDot, type DisplayStatus } from '@/components/status-dot';
+import { StatusDot, displayStatus, statusLabel, type DisplayStatus } from '@/components/status-dot';
+import { TagFilter } from '@/components/tag-filter';
+import { TagList } from '@/components/tag-chip';
 import { Button } from '@/components/ui/button';
 import { UptimeBar } from '@/components/uptime-bar';
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -11,14 +13,17 @@ import { AppLayout } from '@/layouts/app-layout';
 import { formatDuration, formatRelative, formatUptime } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import type { MonitorSummary } from '@/types';
+import type { Tag } from '@/types/tags';
 
 interface Props {
     monitors: MonitorSummary[];
+    tags: Tag[];
+    tag: string | null;
 }
 
 const columns = 'grid items-center gap-x-6 md:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_4.5rem_4.5rem_5.5rem]';
 
-export default function Index({ monitors }: Props) {
+export default function Index({ monitors, tags, tag }: Props) {
     useLive(['monitors']);
     const isAdmin = useIsAdmin();
 
@@ -33,6 +38,8 @@ export default function Index({ monitors }: Props) {
                     {isAdmin && <NewMonitorButton />}
                 </div>
             </div>
+
+            <TagFilter tags={tags} active={tag} />
 
             {monitors.length === 0 ? (
                 <EmptyState />
@@ -77,12 +84,18 @@ function MonitorRow({ monitor }: { monitor: MonitorSummary }) {
                         >
                             {monitor.name}
                         </Link>
-                        <span className="sr-only">{t(`monitors.status.${status}`)}</span>
+                        <span className="sr-only">{statusLabel(status)}</span>
                         {status === 'paused' && (
                             <span className="rounded-full border px-1.5 text-[11px] text-muted-foreground">
                                 {t('monitors.status.paused')}
                             </span>
                         )}
+                        {status === 'maintenance' && (
+                            <span className="rounded-full border border-status-maintenance/40 px-1.5 text-[11px] text-status-maintenance">
+                                {t('maintenance.status')}
+                            </span>
+                        )}
+                        <TagList tags={monitor.tags} className="min-w-0 flex-nowrap overflow-hidden" />
                     </div>
                     <div className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
                         <span className="text-subtle">{t(`monitors.kind.${monitor.kind}`)}</span>
@@ -105,7 +118,7 @@ function MonitorRow({ monitor }: { monitor: MonitorSummary }) {
 }
 
 function StatusCounts({ monitors }: { monitors: MonitorSummary[] }) {
-    const order: DisplayStatus[] = ['up', 'down', 'pending', 'paused'];
+    const order: DisplayStatus[] = ['up', 'down', 'maintenance', 'pending', 'paused'];
 
     return (
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -117,7 +130,7 @@ function StatusCounts({ monitors }: { monitors: MonitorSummary[] }) {
                         <li key={status} className="flex items-center gap-2">
                             <StatusDot status={status} />
                             <span className="font-mono text-foreground tabular-nums">{count}</span>
-                            {t(`monitors.status.${status}`)}
+                            {statusLabel(status)}
                         </li>
                     )
                 );
@@ -146,8 +159,4 @@ function NewMonitorButton() {
             </Link>
         </Button>
     );
-}
-
-function displayStatus(monitor: MonitorSummary): DisplayStatus {
-    return monitor.paused ? 'paused' : monitor.status;
 }
