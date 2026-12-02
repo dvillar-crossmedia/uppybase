@@ -1,7 +1,6 @@
 import { useState } from 'react';
 
-import { formatDuration, formatTimeRange } from '@/lib/format';
-import { t } from '@/lib/i18n';
+import { BucketSummary, bucketLength } from '@/components/bucket-summary';
 import { cn } from '@/lib/utils';
 import type { Bucket } from '@/types';
 
@@ -9,12 +8,16 @@ interface Props {
     buckets: Bucket[];
     label: string;
     className?: string;
+    /** Pass both to link the bar to another chart; the bar then leaves the readout to that chart. */
+    hovered?: number | null;
+    onHover?: (index: number | null) => void;
 }
 
-export function UptimeBar({ buckets, label, className }: Props) {
-    const [hovered, setHovered] = useState<number | null>(null);
-    const length = buckets.length > 1 ? buckets[1].starts_at - buckets[0].starts_at : 0;
-    const active = hovered === null ? null : buckets[hovered];
+export function UptimeBar({ buckets, label, className, hovered: linked, onHover }: Props) {
+    const [own, setOwn] = useState<number | null>(null);
+    const isLinked = onHover !== undefined;
+    const hovered = isLinked ? (linked ?? null) : own;
+    const setHovered = onHover ?? setOwn;
 
     return (
         <div className={cn('relative', className)} onPointerLeave={() => setHovered(null)}>
@@ -33,31 +36,13 @@ export function UptimeBar({ buckets, label, className }: Props) {
                 ))}
             </div>
 
-            {active && hovered !== null && (
-                <div
-                    role="tooltip"
-                    className="pointer-events-none absolute bottom-full z-20 mb-2 -translate-x-1/2 rounded-md border bg-popover px-2.5 py-1.5 font-mono text-xs whitespace-nowrap text-popover-foreground shadow-md"
-                    style={{ left: `clamp(4.5rem, ${((hovered + 0.5) / buckets.length) * 100}%, calc(100% - 4.5rem))` }}
-                >
-                    <div className="text-muted-foreground">{formatTimeRange(active.starts_at, length)}</div>
-                    {active.checks === 0 ? (
-                        <div>{t('monitors.bar.noData')}</div>
-                    ) : (
-                        <>
-                            <div>{t('monitors.bar.checks', { count: active.checks })}</div>
-                            {active.failures > 0 && (
-                                <div className="text-status-down">
-                                    {t('monitors.bar.failed', { count: active.failures })}
-                                </div>
-                            )}
-                            {active.avg_response_ms !== null && (
-                                <div>
-                                    {t('monitors.bar.average', { duration: formatDuration(active.avg_response_ms) })}
-                                </div>
-                            )}
-                        </>
-                    )}
-                </div>
+            {!isLinked && hovered !== null && buckets[hovered] && (
+                <BucketSummary
+                    bucket={buckets[hovered]}
+                    lengthSeconds={bucketLength(buckets)}
+                    position={(hovered + 0.5) / buckets.length}
+                    className="bottom-full mb-2"
+                />
             )}
         </div>
     );

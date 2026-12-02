@@ -10,13 +10,20 @@ const colors: Record<DisplayStatus, string> = {
     paused: 'bg-status-paused',
 };
 
-export function StatusDot({ status, className }: { status: DisplayStatus; className?: string }) {
+interface Props {
+    status: DisplayStatus;
+    className?: string;
+    /** Skips the pulse, for dots that mark a past moment rather than live state. */
+    still?: boolean;
+}
+
+export function StatusDot({ status, className, still = false }: Props) {
     return (
         <span className={cn('relative flex size-2.5 shrink-0', className)}>
-            {status === 'up' && (
+            {status === 'up' && !still && (
                 <span className="absolute inset-0 rounded-full bg-status-up motion-safe:animate-status-pulse" />
             )}
-            <span className={cn('relative size-2.5 rounded-full', colors[status])} />
+            <span className={cn('relative size-full rounded-full', colors[status])} />
         </span>
     );
 }

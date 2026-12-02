@@ -132,6 +132,35 @@
             "confirmTitle": "Delete {name}?",
             "confirmDescription": "This removes the monitor and its check history. This cannot be undone.",
             "confirm": "Delete"
+        },
+        "show": {
+            "edit": "Edit",
+            "pause": "Pause",
+            "resume": "Resume",
+            "since": "since {time}",
+            "status": "Status",
+            "uptime": "Uptime",
+            "response": "Avg response",
+            "checks": "Checks",
+            "failed": "{count} failed",
+            "history": "Uptime",
+            "responseTime": "Response time",
+            "recent": "Recent checks",
+            "noResults": "No checks yet",
+            "noTimings": "No response times in this period",
+            "range": {
+                "label": "Period",
+                "24h": "24h",
+                "7d": "7d",
+                "30d": "30d"
+            },
+            "columns": {
+                "time": "Time",
+                "response": "Response",
+                "message": "Message"
+            },
+            "min": "Min: {duration}",
+            "max": "Max: {duration}"
         }
     }
 }

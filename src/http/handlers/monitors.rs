@@ -3,15 +3,43 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::actions::uptime::{self, Bucket};
 use crate::http::handlers::heartbeats;
-use crate::models::{DnsRecordType, JsonAssertion, Monitor, MonitorStatus, Probe, ProbeKind};
+use crate::models::{CheckResult, DnsRecordType, JsonAssertion, Monitor, MonitorStatus, Probe, ProbeKind};
 
 const BUCKET_SECONDS: i64 = 30 * 60;
 const BUCKETS: i64 = 48;
+const RECENT_RESULTS: u64 = 50;
+
+/// How far back the detail page looks, and how finely it slices that window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, Enum)]
+pub enum Range {
+    #[default]
+    #[serde(rename = "24h")]
+    Day,
+    #[serde(rename = "7d")]
+    Week,
+    #[serde(rename = "30d")]
+    Month,
+}
+
+impl Range {
+    fn buckets(self) -> (i64, i64) {
+        match self {
+            Range::Day => (15 * 60, 96),
+            Range::Week => (2 * 60 * 60, 84),
+            Range::Month => (8 * 60 * 60, 90),
+        }
+    }
+}
+
+#[laravel::query]
+pub struct ShowQuery {
+    range: Option<Range>,
+}
 
 #[derive(Serialize)]
 struct MonitorSummary {
@@ -22,6 +50,10 @@ struct MonitorSummary {
     status: MonitorStatus,
     paused: bool,
     last_checked_at: Option<Timestamp>,
+    status_changed_at: Option<Timestamp>,
+    interval_seconds: i32,
+    checks: i64,
+    failures: i64,
     uptime: Option<f64>,
     avg_response_ms: Option<i64>,
     buckets: Vec<Bucket>,
@@ -43,6 +75,32 @@ pub async fn index() -> laravel::Result<Page> {
         .collect();
 
     Ok(inertia::render("monitors/Index", props! { monitors }))
+}
+
+pub async fn show(monitor: Monitor, Query(query): Query<ShowQuery>) -> laravel::Result<Page> {
+    let range = query.range.unwrap_or_default();
+    let (bucket_seconds, count) = range.buckets();
+
+    let buckets = uptime::history(&[monitor.id], bucket_seconds, count)
+        .await?
+        .remove(&monitor.id)
+        .unwrap_or_default();
+    let results = monitor
+        .check_results()
+        .order_by(CheckResult::checked_at.desc())
+        .order_by(CheckResult::id.desc())
+        .limit(RECENT_RESULTS)
+        .get()
+        .await?;
+
+    Ok(inertia::render(
+        "monitors/Show",
+        props! {
+            monitor => summarize(&monitor, buckets),
+            range,
+            results,
+        },
+    ))
 }
 
 #[laravel::input]
@@ -313,6 +371,10 @@ fn summarize(monitor: &Monitor, buckets: Vec<Bucket>) -> MonitorSummary {
         status: monitor.status,
         paused: monitor.paused,
         last_checked_at: monitor.last_checked_at,
+        status_changed_at: monitor.status_changed_at,
+        interval_seconds: monitor.interval_seconds,
+        checks,
+        failures,
         uptime: (checks > 0).then(|| (checks - failures) as f64 / checks as f64),
         avg_response_ms: (timed_checks > 0).then(|| total_ms / timed_checks),
         buckets,

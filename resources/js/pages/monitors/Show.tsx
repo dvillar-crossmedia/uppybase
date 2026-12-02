@@ -1,0 +1,192 @@
+import { Head, Link, router } from '@inertiajs/react';
+import { ChevronLeft, Pause, Pencil, Play } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+
+import { bucketLength } from '@/components/bucket-summary';
+import { ResponseChart } from '@/components/response-chart';
+import { Segmented } from '@/components/segmented';
+import { StatusDot, type DisplayStatus } from '@/components/status-dot';
+import { Button } from '@/components/ui/button';
+import { UptimeBar } from '@/components/uptime-bar';
+import { useLive } from '@/hooks/use-live';
+import { AppLayout } from '@/layouts/app-layout';
+import { formatCount, formatDateTime, formatDuration, formatRelative, formatUptime } from '@/lib/format';
+import { t } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+import type { CheckResult, MonitorSummary, Range } from '@/types';
+
+interface Props {
+    monitor: MonitorSummary;
+    range: Range;
+    results: CheckResult[];
+}
+
+const ranges = (['24h', '7d', '30d'] as const).map((value) => ({ value, label: t(`monitors.show.range.${value}`) }));
+
+export default function Show({ monitor, range, results }: Props) {
+    useLive(['monitor', 'results']);
+
+    const [hovered, setHovered] = useState<number | null>(null);
+    const status: DisplayStatus = monitor.paused ? 'paused' : monitor.status;
+    const uptime = formatUptime(monitor.uptime);
+    const url = `/monitors/${monitor.id}`;
+
+    const active = hovered === null ? null : monitor.buckets[hovered];
+    const length = bucketLength(monitor.buckets);
+    const isInActiveBucket = (result: CheckResult) => {
+        const time = new Date(result.checked_at).getTime() / 1000;
+
+        return active !== null && time >= active.starts_at && time < active.starts_at + length;
+    };
+
+    return (
+        <>
+            <Head title={monitor.name} />
+
+            <Link
+                href="/"
+                className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+                <ChevronLeft className="size-4" /> {t('monitors.back')}
+            </Link>
+
+            <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                    <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight">
+                        <StatusDot status={status} className="size-3" />
+                        <span className="truncate">{monitor.name}</span>
+                    </h1>
+                    <p className="mt-1 flex items-center gap-1.5 font-mono text-sm text-muted-foreground">
+                        <span className="text-subtle">{t(`monitors.kind.${monitor.kind}`)}</span>
+                        {monitor.target && <span className="truncate">{monitor.target}</span>}
+                    </p>
+                </div>
+                <div className="flex items-center gap-2">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                            router.visit(`${url}/pause`, {
+                                method: monitor.paused ? 'delete' : 'post',
+                                preserveScroll: true,
+                            })
+                        }
+                    >
+                        {monitor.paused ? <Play /> : <Pause />}
+                        {t(monitor.paused ? 'monitors.show.resume' : 'monitors.show.pause')}
+                    </Button>
+                    <Button variant="outline" size="sm" asChild>
+                        <Link href={`${url}/edit`}>
+                            <Pencil /> {t('monitors.show.edit')}
+                        </Link>
+                    </Button>
+                </div>
+            </div>
+
+            <dl className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <Stat
+                    label={t('monitors.show.status')}
+                    value={t(`monitors.status.${status}`)}
+                    detail={
+                        monitor.status_changed_at
+                            ? t('monitors.show.since', { time: formatRelative(monitor.status_changed_at) })
+                            : undefined
+                    }
+                />
+                <Stat label={t('monitors.show.uptime')} value={uptime} />
+                <Stat label={t('monitors.show.response')} value={formatDuration(monitor.avg_response_ms)} />
+                <Stat
+                    label={t('monitors.show.checks')}
+                    value={formatCount(monitor.checks)}
+                    detail={
+                        monitor.failures > 0
+                            ? t('monitors.show.failed', { count: formatCount(monitor.failures) })
+                            : undefined
+                    }
+                />
+            </dl>
+
+            <section className="mt-3 rounded-xl border bg-card p-5">
+                <div className="flex items-center justify-between gap-4">
+                    <h2 className="text-sm font-semibold">{t('monitors.show.responseTime')}</h2>
+                    <Segmented<Range>
+                        label={t('monitors.show.range.label')}
+                        value={range}
+                        options={ranges}
+                        onChange={(next) =>
+                            router.get(
+                                url,
+                                { range: next },
+                                { preserveScroll: true, preserveState: true, replace: true },
+                            )
+                        }
+                    />
+                </div>
+
+                <div className="mt-4">
+                    <ResponseChart
+                        buckets={monitor.buckets}
+                        label={t('monitors.show.responseTime')}
+                        hovered={hovered}
+                        onHover={setHovered}
+                    />
+                    <UptimeBar
+                        buckets={monitor.buckets}
+                        label={t('monitors.bar.label', { uptime })}
+                        hovered={hovered}
+                        onHover={setHovered}
+                        className="mt-2"
+                    />
+                </div>
+            </section>
+
+            <section className="mt-3 rounded-xl border bg-card">
+                <h2 className="border-b px-5 py-3 text-sm font-semibold">{t('monitors.show.recent')}</h2>
+                {results.length === 0 ? (
+                    <p className="px-5 py-10 text-center text-sm text-muted-foreground">
+                        {t('monitors.show.noResults')}
+                    </p>
+                ) : (
+                    <ul className="divide-y text-sm">
+                        {results.map((result) => (
+                            <li
+                                key={result.id}
+                                className={cn(
+                                    'grid grid-cols-[auto_11rem_5rem_minmax(0,1fr)] items-center gap-x-4 px-5 py-2.5 transition-colors',
+                                    isInActiveBucket(result) && 'bg-brand-soft',
+                                )}
+                            >
+                                <StatusDot status={result.up ? 'up' : 'down'} still />
+                                <time dateTime={result.checked_at} className="font-mono text-muted-foreground">
+                                    {formatDateTime(result.checked_at)}
+                                </time>
+                                <span className="text-right font-mono tabular-nums">
+                                    {formatDuration(result.response_time_ms)}
+                                </span>
+                                <span
+                                    className={cn('truncate text-muted-foreground', !result.up && 'text-status-down')}
+                                >
+                                    {result.message}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </section>
+        </>
+    );
+}
+
+Show.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
+
+function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
+    return (
+        <div className="rounded-xl border bg-card px-5 py-4">
+            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{label}</dt>
+            <dd className="mt-1 flex items-baseline gap-2">
+                <span className="font-mono text-xl font-medium tabular-nums">{value}</span>
+                {detail && <span className="truncate text-xs text-muted-foreground">{detail}</span>}
+            </dd>
+        </div>
+    );
+}

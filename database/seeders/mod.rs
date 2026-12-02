@@ -15,7 +15,7 @@ pub async fn database() -> laravel::Result<()> {
     Ok(())
 }
 
-/// Monitors with a day of history, for working on the dashboard: `laravel db:seed demo`.
+/// Monitors with a month of history, for working on the dashboard: `laravel db:seed demo`.
 #[seeder(without_events)]
 pub async fn demo() -> laravel::Result<()> {
     let http = |url: &str| Probe::Http {
@@ -119,7 +119,7 @@ impl Outage {
 
 async fn seed_history(monitor: &Monitor, base_ms: i32, outage: Outage) -> laravel::Result<()> {
     let now = laravel::now();
-    let minutes: Vec<i64> = (0..24 * 60).collect();
+    let minutes: Vec<i64> = (0..30 * 24 * 60).step_by(5).collect();
 
     for chunk in minutes.chunks(500) {
         let rows = chunk.iter().map(|&minutes_ago| {

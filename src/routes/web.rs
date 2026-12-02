@@ -15,6 +15,7 @@ pub fn routes(route: &mut Router) {
         route.get("/", monitors::index);
         route.get("/monitors/create", monitors::create);
         route.post("/monitors", monitors::store);
+        route.get("/monitors/{monitor}", monitors::show);
         route.get("/monitors/{monitor}/edit", monitors::edit);
         route.put("/monitors/{monitor}", monitors::update);
         route.delete("/monitors/{monitor}", monitors::destroy);

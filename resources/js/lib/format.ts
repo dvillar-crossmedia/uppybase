@@ -43,7 +43,33 @@ export function formatRelative(timestamp: string, now = Date.now()): string {
 }
 
 export function formatTimeRange(startSeconds: number, lengthSeconds: number): string {
-    const time = new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' });
+    // Buckets longer than an hour span days on the longer periods, so they need a date too.
+    const format = new Intl.DateTimeFormat(locale(), {
+        ...(lengthSeconds > 3600 ? { month: 'short', day: 'numeric' } : {}),
+        hour: '2-digit',
+        minute: '2-digit',
+    });
 
-    return time.formatRange(new Date(startSeconds * 1000), new Date((startSeconds + lengthSeconds) * 1000));
+    return format.formatRange(new Date(startSeconds * 1000), new Date((startSeconds + lengthSeconds) * 1000));
+}
+
+export function formatAxisTime(seconds: number, lengthSeconds: number): string {
+    const options: Intl.DateTimeFormatOptions =
+        lengthSeconds > 3600 ? { month: 'short', day: 'numeric' } : { hour: '2-digit', minute: '2-digit' };
+
+    return new Intl.DateTimeFormat(locale(), options).format(new Date(seconds * 1000));
+}
+
+export function formatDateTime(timestamp: string): string {
+    return new Intl.DateTimeFormat(locale(), {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+    }).format(new Date(timestamp));
+}
+
+export function formatCount(count: number): string {
+    return new Intl.NumberFormat(locale()).format(count);
 }

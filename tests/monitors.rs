@@ -305,3 +305,70 @@ async fn a_monitor_can_be_paused_resumed_and_deleted(app: Application) -> larave
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_detail_page_shows_history_and_recent_results(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let user = User::factory().create().await?;
+    let monitor = create!(Monitor::factory() { name: "API" }).await?;
+
+    create!(CheckResult::factory() {
+        monitor: &monitor,
+        response_time_ms: 80,
+        checked_at: laravel::now().minus(1.hour()),
+    })
+    .await?;
+    create!(CheckResult::factory() {
+        monitor: &monitor,
+        up: false,
+        response_time_ms: None::<i32>,
+        message: "Unexpected status 503",
+        checked_at: laravel::now().minus(3.days()),
+    })
+    .await?;
+
+    let url = format!("/monitors/{}", monitor.id);
+
+    app.get(&url)
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("monitors/Show")
+        .equals("range", "24h")
+        .equals("monitor.name", "API")
+        .equals("monitor.checks", 1)
+        .equals("monitor.uptime", 1.0)
+        .has_count("monitor.buckets", 96)
+        .has_count("results", 2)
+        .equals("results.0.response_time_ms", 80)
+        .equals("results.1.message", "Unexpected status 503");
+
+    app.get(format!("{url}?range=7d"))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("range", "7d")
+        .equals("monitor.checks", 2)
+        .equals("monitor.failures", 1)
+        .equals("monitor.uptime", 0.5)
+        .has_count("monitor.buckets", 84);
+
+    app.get(format!("{url}?range=forever"))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("range", "24h");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn guests_cannot_see_a_monitor(app: Application) -> laravel::Result<()> {
+    let monitor = Monitor::factory().create().await?;
+
+    app.get(format!("/monitors/{}", monitor.id))
+        .await
+        .assert_redirect_to("/login");
+
+    Ok(())
+}

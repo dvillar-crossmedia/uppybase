@@ -12,6 +12,8 @@ pub struct Bucket {
     pub checks: i64,
     pub failures: i64,
     pub avg_response_ms: Option<i64>,
+    pub min_response_ms: Option<i64>,
+    pub max_response_ms: Option<i64>,
 }
 
 #[derive(db::FromRow)]
@@ -21,6 +23,8 @@ struct BucketRow {
     checks: i64,
     failures: i64,
     avg_ms: Option<f64>,
+    min_ms: Option<i64>,
+    max_ms: Option<i64>,
 }
 
 /// The last `count` buckets of `bucket_seconds` each, for every given monitor.
@@ -42,7 +46,9 @@ pub async fn history(
                 floor(extract(epoch from checked_at) / {bucket_seconds})::bigint AS bucket,
                 count(*) AS checks,
                 count(*) FILTER (WHERE NOT up) AS failures,
-                avg(response_time_ms)::float8 AS avg_ms
+                avg(response_time_ms)::float8 AS avg_ms,
+                min(response_time_ms)::bigint AS min_ms,
+                max(response_time_ms)::bigint AS max_ms
          FROM check_results
          WHERE checked_at >= {since} AND monitor_id IN ({...monitor_ids})
          GROUP BY 1, 2"
@@ -65,6 +71,8 @@ pub async fn history(
             bucket.checks = row.checks;
             bucket.failures = row.failures;
             bucket.avg_response_ms = row.avg_ms.map(|ms| ms.round() as i64);
+            bucket.min_response_ms = row.min_ms;
+            bucket.max_response_ms = row.max_ms;
         }
     }
 
@@ -78,6 +86,8 @@ fn empty(oldest: i64, count: i64, bucket_seconds: i64) -> Vec<Bucket> {
             checks: 0,
             failures: 0,
             avg_response_ms: None,
+            min_response_ms: None,
+            max_response_ms: None,
         })
         .collect()
 }

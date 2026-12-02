@@ -69,7 +69,7 @@ function MonitorRow({ monitor }: { monitor: MonitorSummary }) {
                 <div className="min-w-0">
                     <div className="flex items-center gap-2">
                         <Link
-                            href={`/monitors/${monitor.id}/edit`}
+                            href={`/monitors/${monitor.id}`}
                             className="truncate rounded-sm font-medium outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
                         >
                             {monitor.name}

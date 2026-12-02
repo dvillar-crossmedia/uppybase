@@ -21,6 +21,8 @@ export interface Bucket {
     checks: number;
     failures: number;
     avg_response_ms: number | null;
+    min_response_ms: number | null;
+    max_response_ms: number | null;
 }
 
 export interface MonitorSummary {
@@ -31,6 +33,10 @@ export interface MonitorSummary {
     status: MonitorStatus;
     paused: boolean;
     last_checked_at: string | null;
+    status_changed_at: string | null;
+    interval_seconds: number;
+    checks: number;
+    failures: number;
     uptime: number | null;
     avg_response_ms: number | null;
     buckets: Bucket[];
@@ -56,4 +62,14 @@ export interface MonitorFormData {
     record_type?: DnsRecordType | null;
     expected?: string | null;
     min_days_remaining?: number | '' | null;
+}
+
+export type Range = '24h' | '7d' | '30d';
+
+export interface CheckResult {
+    id: number;
+    up: boolean;
+    response_time_ms: number | null;
+    message: string | null;
+    checked_at: string;
 }
