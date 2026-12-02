@@ -2,9 +2,7 @@
     "mcpServers": {
         "herd": {
             "command": "herd",
-            "args": [
-                "mcp"
-            ]
+            "args": ["mcp"]
         }
     }
 }

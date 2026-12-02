@@ -1,0 +1,40 @@
+{
+    "nav": {
+        "monitors": "Monitors",
+        "account": "Account",
+        "logout": "Log out"
+    },
+    "theme": {
+        "label": "Theme",
+        "light": "Light",
+        "dark": "Dark",
+        "system": "System"
+    },
+    "auth": {
+        "login": {
+            "title": "Log in",
+            "description": "Enter your email and password to continue.",
+            "email": "Email",
+            "password": "Password",
+            "remember": "Keep me logged in",
+            "submit": "Log in"
+        },
+        "setup": {
+            "title": "Welcome to uppybase",
+            "description": "Create the admin account for this installation.",
+            "name": "Name",
+            "email": "Email",
+            "password": "Password",
+            "passwordHint": "At least 8 characters.",
+            "passwordConfirmation": "Confirm password",
+            "submit": "Create account"
+        }
+    },
+    "monitors": {
+        "title": "Monitors",
+        "empty": {
+            "title": "No monitors yet",
+            "description": "Monitors you add will show up here with their live status."
+        }
+    }
+}

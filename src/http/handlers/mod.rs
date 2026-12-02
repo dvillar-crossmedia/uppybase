@@ -1,2 +1,4 @@
+pub mod dashboard;
 pub mod heartbeats;
-pub mod welcome;
+pub mod sessions;
+pub mod setup;
