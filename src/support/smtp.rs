@@ -15,7 +15,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Sends email through an SMTP server, reusing pooled connections between sends.
 pub struct SmtpTransport {
-    client: AsyncSmtpTransport<Tokio1Executor>,
+    client: Option<AsyncSmtpTransport<Tokio1Executor>>,
     server: String,
     encryption: Encryption,
 }
@@ -41,7 +41,7 @@ impl SmtpTransport {
         }
 
         Ok(Self {
-            client: client.build(),
+            client: Some(client.build()),
             server: format!("{}:{}", smtp.host, smtp.port()),
             encryption,
         })
@@ -73,13 +73,26 @@ impl SmtpTransport {
     }
 }
 
+impl Drop for SmtpTransport {
+    fn drop(&mut self) {
+        // lettre closes its pooled connections on a Tokio task, which panics once the process has left its
+        // runtime at shutdown. The sockets close with the process anyway...
+        if tokio::runtime::Handle::try_current().is_err() {
+            std::mem::forget(self.client.take());
+        }
+    }
+}
+
 impl Transport for SmtpTransport {
     async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
         let envelope = envelope(email)?;
         let mime = email.to_mime().await?;
 
-        let response = self
+        let client = self
             .client
+            .as_ref()
+            .expect("the SMTP client lives as long as its transport");
+        let response = client
             .send_raw(&envelope, &mime)
             .await
             .map_err(|error| self.failure(error))?;
