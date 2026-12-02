@@ -105,6 +105,19 @@ export default function Team({ users, invitations }: Props) {
                                     variant="outline"
                                     size="sm"
                                     onClick={() =>
+                                        router.post(
+                                            `/settings/invitations/${invitation.id}/resend`,
+                                            {},
+                                            { preserveScroll: true },
+                                        )
+                                    }
+                                >
+                                    {t('users.invitations.resend')}
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
                                         router.delete(`/settings/invitations/${invitation.id}`, {
                                             preserveScroll: true,
                                         })

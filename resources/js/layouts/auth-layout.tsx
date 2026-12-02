@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { Wordmark } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Toaster } from '@/components/ui/sonner';
+import { useFlashToast } from '@/hooks/use-flash-toast';
 
 interface Props {
     title: string;
@@ -11,6 +13,8 @@ interface Props {
 }
 
 export function AuthLayout({ title, description, children }: Props) {
+    useFlashToast();
+
     return (
         <div className="relative flex min-h-screen flex-col items-center justify-center gap-8 px-4 py-12">
             <div
@@ -30,6 +34,7 @@ export function AuthLayout({ title, description, children }: Props) {
                 </CardHeader>
                 <CardContent>{children}</CardContent>
             </Card>
+            <Toaster />
         </div>
     );
 }

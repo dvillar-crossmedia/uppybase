@@ -2,6 +2,7 @@ use laravel::auth::{Authenticatable, RememberToken};
 use laravel::crypt::Encrypted;
 use laravel::db;
 use laravel::hash::PasswordHash;
+use laravel::mail::Address;
 use laravel::model::{Faker, IntoCreate, create, factory, model, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -100,6 +101,12 @@ impl User {
             Ok(true)
         })
         .await
+    }
+}
+
+impl From<&User> for Address {
+    fn from(user: &User) -> Self {
+        Address::new(&user.email).with_name(&user.name)
     }
 }
 

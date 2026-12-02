@@ -1,0 +1,132 @@
+use app::models::{Invitation, Role, User};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn viewers_reach_their_profile(app: Application) -> laravel::Result<()> {
+    let viewer = User::factory().viewer().create().await?;
+
+    app.get("/settings/profile")
+        .acting_as(&viewer)
+        .await
+        .assert_inertia()
+        .component("settings/Profile")
+        .equals("auth.user.email", viewer.email.as_str());
+    app.get("/settings/profile").await.assert_redirect_to("/login");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn people_change_their_name_and_email(app: Application) -> laravel::Result<()> {
+    let viewer = User::factory().viewer().create().await?;
+
+    app.put("/settings/profile")
+        .acting_as(&viewer)
+        .json(json!({ "name": "Taylor", "email": "Taylor@Example.com" }))
+        .await
+        .assert_redirect_to("/settings/profile");
+
+    let viewer = User::find_or_fail(viewer.id).await?;
+    assert_eq!(viewer.name, "Taylor");
+    assert_eq!(viewer.email, "taylor@example.com");
+    assert_eq!(viewer.role, Role::Viewer);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_email_someone_else_uses_is_rejected(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { name: "Abigail", email: "abigail@example.com" }).await?;
+    create!(User::factory() { email: "taken@example.com" }).await?;
+
+    app.put("/settings/profile")
+        .acting_as(&user)
+        .json(json!({ "name": "Abigail", "email": "TAKEN@example.com" }))
+        .await
+        .assert_invalid(&["email"]);
+
+    app.put("/settings/profile")
+        .acting_as(&user)
+        .json(json!({ "name": "", "email": "not-an-email" }))
+        .await
+        .assert_invalid(&["name", "email"]);
+
+    app.put("/settings/profile")
+        .acting_as(&user)
+        .json(json!({ "name": "Abby", "email": "abigail@example.com" }))
+        .await
+        .assert_redirect_to("/settings/profile");
+
+    assert_eq!(User::find_or_fail(user.id).await?.email, "abigail@example.com");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn taking_an_invited_address_drops_its_invitation(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    create!(Invitation {
+        email: "new@example.com",
+        role: Role::Viewer,
+        token_hash: Invitation::hash("open"),
+        expires_at: laravel::now().plus(1.day()),
+    })
+    .await?;
+
+    app.put("/settings/profile")
+        .acting_as(&user)
+        .json(json!({ "name": user.name, "email": "new@example.com" }))
+        .await
+        .assert_redirect_to("/settings/profile");
+
+    app.assert_database_count("invitations", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_the_password_needs_the_current_one(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory().viewer() { password: "old-password" }).await?;
+
+    app.put("/settings/security/password")
+        .acting_as(&user)
+        .json(json!({
+            "current_password": "wrong-password",
+            "password": "new-password",
+            "password_confirmation": "new-password",
+        }))
+        .await
+        .assert_invalid(&["current_password"]);
+
+    app.put("/settings/security/password")
+        .acting_as(&user)
+        .json(json!({
+            "current_password": "old-password",
+            "password": "new-password",
+            "password_confirmation": "different",
+        }))
+        .await
+        .assert_invalid(&["password"]);
+
+    app.put("/settings/security/password")
+        .acting_as(&user)
+        .json(json!({
+            "current_password": "old-password",
+            "password": "new-password",
+            "password_confirmation": "new-password",
+        }))
+        .await
+        .assert_redirect_to("/settings/security");
+
+    app.post("/login")
+        .form([("email", user.email.as_str()), ("password", "old-password")])
+        .await
+        .assert_guest();
+    app.post("/login")
+        .form([("email", user.email.as_str()), ("password", "new-password")])
+        .await
+        .assert_authenticated_as(&user);
+
+    Ok(())
+}

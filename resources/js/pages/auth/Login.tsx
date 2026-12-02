@@ -1,4 +1,4 @@
-import { Form, Head, usePage } from '@inertiajs/react';
+import { Form, Head, Link, usePage } from '@inertiajs/react';
 
 import { Field } from '@/components/field';
 import { Button } from '@/components/ui/button';
@@ -41,11 +41,19 @@ export default function Login() {
                             autoComplete="current-password"
                             required
                         />
-                        <div className="flex items-center gap-2">
-                            <Checkbox id="remember" name="remember" />
-                            <Label htmlFor="remember" className="font-normal text-muted-foreground">
-                                {t('auth.login.remember')}
-                            </Label>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                                <Checkbox id="remember" name="remember" />
+                                <Label htmlFor="remember" className="font-normal text-muted-foreground">
+                                    {t('auth.login.remember')}
+                                </Label>
+                            </div>
+                            <Link
+                                href="/forgot-password"
+                                className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                            >
+                                {t('auth.login.forgot')}
+                            </Link>
                         </div>
                         <Button type="submit" disabled={processing}>
                             {t('auth.login.submit')}

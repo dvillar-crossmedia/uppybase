@@ -5,6 +5,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { CodeField } from '@/components/code-field';
 import { CopyField } from '@/components/copy-field';
 import { Field } from '@/components/field';
+import { Section } from '@/components/section';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -18,6 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { AppLayout } from '@/layouts/app-layout';
 import { SettingsLayout } from '@/layouts/settings-layout';
+import { keepErrorsInView } from '@/lib/form';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { TwoFactorSetup, TwoFactorStatus } from '@/types/security';
@@ -38,6 +40,8 @@ export default function Security({ two_factor }: { two_factor: TwoFactorStatus }
 
     return (
         <SettingsLayout title={t('security.title')} description={t('security.description')}>
+            <ChangePassword />
+
             <section className="flex flex-wrap items-start gap-4 rounded-xl border bg-card p-5">
                 <span className="flex size-9 items-center justify-center rounded-lg bg-brand-soft text-brand">
                     <ShieldCheck className="size-4" />
@@ -83,6 +87,71 @@ export default function Security({ two_factor }: { two_factor: TwoFactorStatus }
 }
 
 Security.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
+
+function ChangePassword() {
+    const form = useForm({ current_password: '', password: '', password_confirmation: '' });
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+
+        form.put('/settings/security/password', {
+            ...keepErrorsInView,
+            onSuccess: () => form.reset(),
+            onError: (errors) => {
+                form.reset('password', 'password_confirmation');
+
+                if (errors.current_password) {
+                    form.reset('current_password');
+                }
+
+                keepErrorsInView.onError();
+            },
+        });
+    }
+
+    return (
+        <form onSubmit={submit}>
+            <Section title={t('security.changePassword.title')} description={t('security.changePassword.description')}>
+                <Field
+                    name="current_password"
+                    type="password"
+                    label={t('security.changePassword.current')}
+                    value={form.data.current_password}
+                    error={form.errors.current_password}
+                    onChange={(event) => form.setData('current_password', event.target.value)}
+                    autoComplete="current-password"
+                    required
+                />
+                <Field
+                    name="password"
+                    type="password"
+                    label={t('security.changePassword.new')}
+                    hint={t('security.changePassword.hint')}
+                    value={form.data.password}
+                    error={form.errors.password}
+                    onChange={(event) => form.setData('password', event.target.value)}
+                    autoComplete="new-password"
+                    required
+                />
+                <Field
+                    name="password_confirmation"
+                    type="password"
+                    label={t('security.changePassword.confirmation')}
+                    value={form.data.password_confirmation}
+                    error={form.errors.password_confirmation}
+                    onChange={(event) => form.setData('password_confirmation', event.target.value)}
+                    autoComplete="new-password"
+                    required
+                />
+                <div>
+                    <Button type="submit" disabled={form.processing}>
+                        {t('security.changePassword.submit')}
+                    </Button>
+                </div>
+            </Section>
+        </form>
+    );
+}
 
 function EnableDialog({ onCodes }: { onCodes: ShowCodes }) {
     const [setup, setSetup] = useState<TwoFactorSetup | null>(null);

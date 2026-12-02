@@ -1,13 +1,14 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::PreventRequestForgery;
+use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 use laravel::session::StartSession;
 
 use crate::http::handlers::{
-    accepted_invitations, api_keys, api_reference, command_palette, invitations, maintenance_windows, monitor_pauses,
-    monitors, notification_channel_tests, notification_channels, public_status_pages, recovery_codes, security,
-    sessions, settings, setup, status_pages, tags, two_factor, two_factor_challenges, two_factor_confirmations,
-    user_two_factor, users,
+    accepted_invitations, api_keys, api_reference, command_palette, invitation_resends, invitations,
+    maintenance_windows, monitor_pauses, monitors, notification_channel_tests, notification_channels,
+    password_reset_links, password_resets, passwords, profile, public_status_pages, recovery_codes, security, sessions,
+    settings, setup, status_pages, tags, two_factor, two_factor_challenges, two_factor_confirmations, user_two_factor,
+    users,
 };
 use crate::http::middleware::require_admin;
 
@@ -17,6 +18,12 @@ pub fn routes(route: &mut Router) {
         route.post("/login", sessions::store);
         route.get("/two-factor-challenge", two_factor_challenges::create);
         route.post("/two-factor-challenge", two_factor_challenges::store);
+        route.get("/forgot-password", password_reset_links::create);
+        route
+            .post("/forgot-password", password_reset_links::store)
+            .middleware(Throttle::per_minute(5).bucket("forgot-password"));
+        route.get("/reset-password/{token}", password_resets::create);
+        route.post("/reset-password", password_resets::store);
         route.get("/setup", setup::create);
         route.post("/setup", setup::store);
         route.get("/join/{token}", accepted_invitations::create);
@@ -28,11 +35,14 @@ pub fn routes(route: &mut Router) {
         route.get("/monitors/{monitor}", monitors::show);
         route.get("/maintenance", maintenance_windows::index);
         route.get("/settings", settings::show);
+        route.get("/settings/profile", profile::edit);
+        route.put("/settings/profile", profile::update);
         route.get("/settings/api-keys", api_keys::index);
         route.post("/settings/api-keys", api_keys::store);
         route.delete("/settings/api-keys/{api_key}", api_keys::destroy);
         route.get("/settings/api-reference", api_reference::show);
         route.get("/settings/security", security::show);
+        route.put("/settings/security/password", passwords::update);
         route.post("/settings/security/two-factor", two_factor::store);
         route.delete("/settings/security/two-factor", two_factor::destroy);
         route.post(
@@ -97,6 +107,7 @@ fn admin_routes(route: &mut Router) {
     route.delete("/settings/team/{user}/two-factor", user_two_factor::destroy);
     route.post("/settings/invitations", invitations::store);
     route.delete("/settings/invitations/{invitation}", invitations::destroy);
+    route.post("/settings/invitations/{invitation}/resend", invitation_resends::store);
 
     route.get("/settings/tags", tags::index);
     route.post("/settings/tags", tags::store);
