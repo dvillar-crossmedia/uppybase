@@ -1,0 +1,15 @@
+{% extends "mail.layout" %}
+{% import "mail.components" as ui %}
+
+{% block title %}You're invited to uppybase{% endblock %}
+
+{% block preheader %}{{ inviter }} invited you to join uppybase as {{ role }}.{% endblock %}
+
+{% block content %}
+{{ ui.headline("You're invited to uppybase") }}
+{% call ui.lead() %}<strong class="u-text" style="color: #0b1020; font-weight: 600;">{{ inviter }}</strong> invited you to join their uppybase as {{ role }}. Create your account to see their monitors, incidents and status pages.{% endcall %}
+{{ ui.action("Accept invitation", url) }}
+{% call ui.note() %}The link works once and expires in 7 days. If you weren't expecting this, ignore this email.{% endcall %}
+{% endblock %}
+
+{% block reason %}You're getting this because {{ inviter }} invited this address.{% endblock %}

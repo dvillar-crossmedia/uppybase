@@ -1,0 +1,51 @@
+{#- The pieces an email's card is built from. Import with `{% import "mail.components" as ui %}`. -#}
+
+{% macro headline(text) -%}
+<h1 class="u-h1 u-text" style="margin: 0 0 12px; color: #0b1020; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 31px; word-break: break-word; overflow-wrap: anywhere;">{{ text }}</h1>
+{%- endmacro %}
+
+{% macro lead() -%}
+<p class="u-muted" style="margin: 0 0 24px; color: #4b587a; font-size: 15px; line-height: 24px; word-break: break-word; overflow-wrap: anywhere;">{{ caller() }}</p>
+{%- endmacro %}
+
+{#- `status` is a monitor state (`down`, `up`) or `test`; the state colors appear nowhere else. -#}
+{% macro badge(status, label) -%}
+{%- set colors = {
+    "down": ["#fef2f2", "#dc2626"],
+    "up": ["#ecfdf5", "#059669"],
+    "test": ["#eef4ff", "#2563eb"],
+}[status] -%}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 16px;">
+<tr>
+<td class="u-badge-{{ status }}" bgcolor="{{ colors[0] }}" style="padding: 4px 10px 4px 9px; border-radius: 999px; background-color: {{ colors[0] }}; color: {{ colors[1] }}; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; line-height: 18px; text-transform: uppercase; mso-line-height-rule: exactly;"><span class="u-dot-{{ status }}" style="display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 4px; background-color: {{ colors[1] }}; vertical-align: middle; font-size: 0; line-height: 0;"></span>{{ label }}</td>
+</tr>
+</table>
+{%- endmacro %}
+
+{#- Key facts as label/value rows; `rows` is a list of `[label, value]`. -#}
+{% macro facts(rows, last=false) -%}
+<table class="u-panel" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f7f9fc" style="width: 100%; margin: 0 0 {{ '4px' if last else '28px' }}; border: 1px solid #d9e0ee; border-radius: 10px; background-color: #f7f9fc; border-collapse: separate;">
+{%- for label, value in rows %}
+<tr>
+<td class="u-fact-label u-muted{% if not loop.first %} u-rule{% endif %}" width="118" valign="top" style="width: 118px; padding: 12px 8px 12px 16px; color: #4b587a; font-size: 13px; line-height: 20px;{% if not loop.first %} border-top: 1px solid #d9e0ee;{% endif %}">{{ label }}</td>
+<td class="u-fact-value u-text{% if not loop.first %} u-rule{% endif %}" valign="top" style="padding: 12px 16px 12px 8px; color: #0b1020; font-size: 14px; font-weight: 500; line-height: 20px; word-break: break-word; overflow-wrap: anywhere;{% if not loop.first %} border-top: 1px solid #d9e0ee;{% endif %}">{{ value }}</td>
+</tr>
+{%- endfor %}
+</table>
+{%- endmacro %}
+
+{#- The email's one action, with its raw link below for clients that block the button. -#}
+{% macro action(label, url) -%}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 24px;">
+<tr>
+<td class="u-button" align="center" bgcolor="#2563eb" style="border-radius: 10px; background-color: #2563eb;">
+<a class="u-button" href="{{ url }}" target="_blank" style="display: inline-block; padding: 12px 22px; border: 1px solid #2563eb; border-radius: 10px; background-color: #2563eb; color: #ffffff; font-size: 15px; font-weight: 600; line-height: 20px; text-decoration: none; mso-padding-alt: 0;"><!--[if mso]><i style="mso-font-width: 150%; mso-text-raise: 24px;" hidden>&#8202;&#8202;&#8202;</i><![endif]--><span style="color: #ffffff; mso-text-raise: 12px;">{{ label }}</span><!--[if mso]><i style="mso-font-width: 150%;" hidden>&#8202;&#8202;&#8202;&#8203;</i><![endif]--></a>
+</td>
+</tr>
+</table>
+<p class="u-subtle" style="margin: 0; color: #7c88a6; font-size: 12px; line-height: 18px;">Button not working? Open this link:<br><a class="u-link-brand" href="{{ url }}" target="_blank" style="color: #2563eb; word-break: break-all; overflow-wrap: anywhere; text-decoration: none;">{{ url }}</a></p>
+{%- endmacro %}
+
+{% macro note() -%}
+<p class="u-muted u-rule" style="margin: 24px 0 0; padding-top: 20px; border-top: 1px solid #d9e0ee; color: #4b587a; font-size: 13px; line-height: 20px;">{{ caller() }}</p>
+{%- endmacro %}
