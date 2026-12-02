@@ -167,7 +167,11 @@ function EngineWarning({ engine }: { engine: Props['engine'] }) {
                 <p className="font-medium">{t('monitors.engine.title')}</p>
                 <p className="text-muted-foreground">{t(`monitors.engine.${reason}`)}</p>
                 <p className="text-muted-foreground">
-                    {t('monitors.engine.hint', { scheduler: 'schedule:work', worker: 'queue:work' })}
+                    {reason === 'both'
+                        ? t('monitors.engine.hintBoth', { scheduler: 'schedule:work', worker: 'queue:work' })
+                        : reason === 'scheduler'
+                          ? t('monitors.engine.hintScheduler', { command: 'schedule:work' })
+                          : t('monitors.engine.hintWorker', { command: 'queue:work' })}
                 </p>
             </div>
         </div>

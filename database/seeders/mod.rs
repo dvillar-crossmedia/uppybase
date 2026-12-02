@@ -18,7 +18,7 @@ pub async fn database() -> laravel::Result<()> {
 
 const HISTORY_DAYS: i64 = 30;
 
-/// Monitors with a month of history, for working on the dashboard: `laravel db:seed demo`.
+/// Monitors with a month of history that the engine keeps checking from then on: `laravel db:seed demo`.
 #[seeder(without_events)]
 pub async fn demo() -> laravel::Result<()> {
     let http = |url: &str| Probe::Http {
@@ -28,18 +28,15 @@ pub async fn demo() -> laravel::Result<()> {
         json: None,
     };
 
+    // Every target is real, so live checks carry the seeded history on; `.invalid` never resolves and keeps
+    // the Checkout outage going.
     let monitors = [
         ("Marketing site", http("https://example.com"), 180, Outage::None),
-        (
-            "API",
-            http("https://api.example.com/health"),
-            90,
-            Outage::Between(840, 815),
-        ),
+        ("API", http("https://example.org"), 90, Outage::Between(840, 815)),
         (
             "Postgres",
             Probe::Tcp {
-                host: "db.internal".into(),
+                host: "127.0.0.1".into(),
                 port: 5432,
             },
             4,
@@ -67,7 +64,7 @@ pub async fn demo() -> laravel::Result<()> {
         ),
         (
             "Checkout",
-            http("https://shop.example.com/checkout"),
+            http("https://checkout.example.invalid"),
             320,
             Outage::Between(95, 0),
         ),
@@ -91,7 +88,6 @@ pub async fn demo() -> laravel::Result<()> {
             probe,
             status,
             last_checked_at: laravel::now(),
-            next_check_at: never(),
         })
         .await?;
 
@@ -109,7 +105,7 @@ pub async fn demo() -> laravel::Result<()> {
     Ok(())
 }
 
-// Demo monitors keep their seeded history: a deadline this far out means the engine never checks them...
+// No heartbeat ever arrives for the demo push monitor, so its deadline sits far enough out to keep it waiting...
 fn never() -> laravel::time::ZonedDateTime {
     laravel::now().plus(10.years())
 }

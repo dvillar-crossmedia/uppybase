@@ -272,7 +272,9 @@
             "scheduler": "The scheduler is not running. It decides when each monitor is due.",
             "worker": "The queue worker is not running. It carries out the checks and sends alerts.",
             "both": "The scheduler and the queue worker are not running.",
-            "hint": "Start them with {scheduler} and {worker}, or bring the scheduler and worker containers back up."
+            "hintScheduler": "Start it with {command}, or bring the scheduler container back up. Its first round begins at the start of the next minute.",
+            "hintWorker": "Start it with {command}, or bring the worker container back up.",
+            "hintBoth": "Start them with {scheduler} and {worker}, or bring both containers back up."
         }
     },
     "palette": {
