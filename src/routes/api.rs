@@ -14,6 +14,8 @@ use crate::http::middleware::require_admin;
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
 
+    // Cron jobs and shell scripts usually end in a bare `curl <url>`, which is a GET.
+    route.get("/push/{token}", heartbeats::store);
     route.post("/push/{token}", heartbeats::store);
     route.get("/v1/openapi.json", openapi::show);
     route.fallback(async || laravel::abort(404));

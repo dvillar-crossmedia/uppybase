@@ -1050,6 +1050,48 @@
             }
         },
         "/api/push/{token}": {
+            "get": {
+                "tags": ["Push"],
+                "operationId": "pushHeartbeatWithGet",
+                "summary": "Send a heartbeat with a plain GET",
+                "description": "The same as the POST, for tools that can only fetch a URL, such as a bare `curl` at the end of a cron job or a browser.",
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "description": "The push monitor's token.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The heartbeat was recorded.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["ok"],
+                                    "properties": {
+                                        "ok": {
+                                            "const": true
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    }
+                }
+            },
             "post": {
                 "tags": ["Push"],
                 "operationId": "pushHeartbeat",

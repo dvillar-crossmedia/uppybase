@@ -306,3 +306,30 @@ async fn invalid_taken_or_own_domains_are_rejected(app: Application) -> laravel:
 
     Ok(())
 }
+
+#[laravel::test]
+async fn an_unknown_host_is_told_which_address_to_use(app: Application) {
+    let response = app.get("/login").header("host", "10.0.0.5").await;
+
+    response.assert_status(400);
+    response.assert_see("is set up for");
+    response.assert_see("not for 10.0.0.5");
+    response.assert_see("set APP_URL");
+}
+
+#[laravel::test]
+async fn heartbeats_are_accepted_on_any_host(app: Application) -> laravel::Result<()> {
+    let monitor = Monitor::factory().push().create().await?;
+    let token = monitor.push_token.clone().unwrap();
+
+    app.post(format!("/api/push/{token}"))
+        .header("host", "10.0.0.5")
+        .await
+        .assert_ok();
+    app.get("/api/v1/monitors")
+        .header("host", "10.0.0.5")
+        .await
+        .assert_status(400);
+
+    Ok(())
+}

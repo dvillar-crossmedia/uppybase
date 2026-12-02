@@ -27,6 +27,18 @@ async fn a_heartbeat_marks_a_push_monitor_up(app: Application) -> laravel::Resul
 }
 
 #[laravel::test]
+async fn a_plain_get_counts_as_a_heartbeat(app: Application) -> laravel::Result<()> {
+    let monitor = Monitor::factory().push().create().await?;
+    let token = monitor.push_token.clone().unwrap();
+
+    app.get(format!("/api/push/{token}")).await.assert_ok();
+
+    assert_eq!(Monitor::find_or_fail(monitor.id).await?.status, MonitorStatus::Up);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_unknown_token_is_rejected(app: Application) {
     app.post("/api/push/unknown").await.assert_not_found();
 }

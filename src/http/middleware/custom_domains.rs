@@ -1,6 +1,6 @@
 use laravel::axum::extract::OriginalUri;
 use laravel::axum::http::Uri;
-use laravel::http::{Method, Next, header, middleware};
+use laravel::http::{Method, Next, StatusCode, header, middleware};
 use laravel::prelude::*;
 
 use crate::models::StatusPage;
@@ -13,7 +13,8 @@ const PAGE_ASSETS: [&str; 2] = ["/favicon.svg", "/favicon.ico"];
 ///
 /// The app's own host and its subdomains get the whole app. A status page's custom domain gets
 /// that page at `/` and its assets, and nothing else. Any other host is rejected, so a forged
-/// `Host` can't poison the absolute URLs the app builds from it. Unlike `TrustHosts`, the check
+/// `Host` can't poison the absolute URLs the app builds from it. Heartbeats are the exception: the
+/// scripts that send them often reach the app on an internal address, and the answer holds no URL. Unlike `TrustHosts`, the check
 /// also runs in `testing`, so the test suite covers it; only `local` answers every host.
 #[middleware]
 pub async fn serve_custom_domains(request: Request, next: Next) -> laravel::Result<Response> {
@@ -21,7 +22,7 @@ pub async fn serve_custom_domains(request: Request, next: Next) -> laravel::Resu
     let config = laravel::config();
     let app_host = host_of(&config.app.url);
 
-    if host == app_host {
+    if host == app_host || request.path().starts_with("/api/push/") {
         return Ok(next.run(request).await);
     }
 
@@ -29,8 +30,19 @@ pub async fn serve_custom_domains(request: Request, next: Next) -> laravel::Resu
         Some(Some(slug)) => serve_status_page(request, next, &slug).await,
         Some(None) => Err(laravel::abort(404)),
         None if is_subdomain(&host, &app_host) || config.app.env.is_local() => Ok(next.run(request).await),
-        None => Err(laravel::abort_with(400, "Bad request.")),
+        None => Ok(unknown_host(&host, &config.app.url)),
     }
+}
+
+/// Opening the app on an address other than `APP_URL` is the usual first-run mistake, so the answer says
+/// how to fix it. Plain text, because `host` is whatever the client sent.
+fn unknown_host(host: &str, app_url: &str) -> Response {
+    format!(
+        "uppybase is set up for {app_url}, not for {host}.\n\n\
+         Open {app_url}, or set APP_URL to the address you use and restart uppybase.\n"
+    )
+    .with_status(StatusCode::BAD_REQUEST)
+    .into_response()
 }
 
 /// Paths the admin app owns 404 rather than redirect to `/`, so a custom domain doesn't even
