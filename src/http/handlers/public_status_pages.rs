@@ -13,7 +13,13 @@ pub async fn show(status_page: StatusPage) -> laravel::Result<Page> {
     Ok(inertia::render(
         "status/Show",
         props! {
-            page => serde_json::json!({ "name": status_page.name, "description": status_page.description }),
+            page => serde_json::json!({
+                "name": status_page.name,
+                "description": status_page.description,
+                "logo_url": status_page.logo_url,
+                "theme": status_page.theme,
+                "footer_text": status_page.footer_text,
+            }),
             status,
         },
     ))

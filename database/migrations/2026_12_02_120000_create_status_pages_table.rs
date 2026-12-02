@@ -9,6 +9,9 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.text("description").nullable();
             table.boolean("published").default(true);
             table.string("custom_domain").nullable().unique();
+            table.text("logo_url").nullable();
+            table.string("theme").default("auto");
+            table.text("footer_text").nullable();
             table.timestamps();
         })
         .await?;
@@ -31,6 +34,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         .create("monitor_status_page", |table| {
             table.foreign_uuid("status_page_id").constrained().cascade_on_delete();
             table.foreign_uuid("monitor_id").constrained().cascade_on_delete();
+            table.integer("position").default(0);
 
             table.unique(["status_page_id", "monitor_id"]);
         })

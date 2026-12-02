@@ -4,9 +4,9 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::actions::status_pages as status_page_actions;
-use crate::http::handlers::public_status_pages;
 use crate::http::handlers::status_pages::StatusPageForm;
-use crate::models::{Monitor, StatusPage};
+use crate::http::handlers::{public_status_pages, status_page_badges};
+use crate::models::{PageTheme, StatusPage};
 
 #[derive(Serialize)]
 pub struct StatusPageResource {
@@ -18,6 +18,12 @@ pub struct StatusPageResource {
     /// Where visitors see the page while it is published.
     url: String,
     custom_domain: Option<String>,
+    logo_url: Option<String>,
+    theme: PageTheme,
+    footer_text: Option<String>,
+    /// An SVG image of the page's overall status, for a README or website.
+    badge_url: String,
+    /// In the order they were placed on the page.
     monitor_ids: Vec<Uuid>,
     created_at: Timestamp,
     updated_at: Timestamp,
@@ -26,11 +32,12 @@ pub struct StatusPageResource {
 impl StatusPageResource {
     /// Expects the page's monitors to be loaded.
     pub fn new(page: StatusPage) -> laravel::Result<Self> {
-        let mut monitors: Vec<&Monitor> = page.monitors.iter().collect();
-        monitors.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+        let mut monitors: Vec<_> = page.monitors.iter().collect();
+        monitors.sort_by(|a, b| (a.join.position, &a.name, a.id).cmp(&(b.join.position, &b.name, b.id)));
 
         Ok(Self {
             url: route!(public_status_pages::show, &page.slug)?,
+            badge_url: route!(status_page_badges::show, &page.slug)?,
             monitor_ids: monitors.iter().map(|monitor| monitor.id).collect(),
             id: page.id,
             name: page.name,
@@ -38,6 +45,9 @@ impl StatusPageResource {
             description: page.description,
             published: page.published,
             custom_domain: page.custom_domain,
+            logo_url: page.logo_url,
+            theme: page.theme,
+            footer_text: page.footer_text,
             created_at: page.created_at,
             updated_at: page.updated_at,
         })

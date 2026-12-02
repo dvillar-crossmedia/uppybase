@@ -27,6 +27,6 @@ pub use monitor::{
 pub use monitor_environment::{MonitorEnvironment, MonitorEnvironmentFactory};
 pub use monitor_group::{MonitorGroup, MonitorGroupFactory};
 pub use notification_channel::{ChannelConfig, ChannelKind, NotificationChannel, NotificationChannelFactory};
-pub use status_page::{StatusPage, StatusPageFactory};
+pub use status_page::{PagePlacement, PageTheme, StatusPage, StatusPageFactory};
 pub use tag::{Tag, TagColor, TagFactory};
 pub use user::{Role, User, UserFactory};

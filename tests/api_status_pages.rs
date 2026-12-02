@@ -69,6 +69,12 @@ async fn a_status_page_can_be_created_updated_and_deleted(app: Application) -> l
         .assert_created()
         .assert_json_path("slug", "acme")
         .assert_json_path("description", json!(null))
+        .assert_json_path("theme", "auto")
+        .assert_json_path("logo_url", json!(null))
+        .assert_json_path(
+            "badge_url",
+            format!("{}/status/acme/badge.svg", laravel::config().app.url),
+        )
         .assert_json_path("monitor_ids", json!([api.id]));
 
     let page = StatusPage::query().first_or_fail().await?;
@@ -91,6 +97,32 @@ async fn a_status_page_can_be_created_updated_and_deleted(app: Application) -> l
         .assert_ok()
         .assert_json_path("published", false)
         .assert_json_path("monitor_ids", json!([web.id]));
+
+    // The order of the ids is the order on the page, and an omitted theme is kept...
+    app.put(&url)
+        .token(&token)
+        .json(json!({
+            "name": "Acme",
+            "slug": "acme",
+            "monitor_ids": [web.id, api.id],
+            "theme": "dark",
+            "logo_url": "https://cdn.acme.test/logo.svg",
+            "footer_text": "Run by Acme",
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("monitor_ids", json!([web.id, api.id]))
+        .assert_json_path("theme", "dark")
+        .assert_json_path("footer_text", "Run by Acme");
+
+    app.put(&url)
+        .token(&token)
+        .json(json!({ "name": "Acme", "slug": "acme" }))
+        .await
+        .assert_ok()
+        .assert_json_path("monitor_ids", json!([web.id, api.id]))
+        .assert_json_path("theme", "dark")
+        .assert_json_path("logo_url", json!(null));
 
     app.delete(&url).token(&token).await.assert_no_content();
     app.assert_database_count("status_pages", 0).await;

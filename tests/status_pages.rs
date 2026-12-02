@@ -234,3 +234,146 @@ async fn a_status_page_can_be_updated_and_deleted(app: Application) -> laravel::
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_logo_theme_and_footer_are_saved_and_shown_to_visitors(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.post("/status-pages")
+        .acting_as(&user)
+        .json(json!({
+            "name": "Acme status",
+            "slug": "acme",
+            "published": true,
+            "logo_url": "https://cdn.acme.test/logo.svg",
+            "theme": "light",
+            "footer_text": "Questions? Mail support@acme.test",
+        }))
+        .await
+        .assert_redirect_to("/status-pages");
+
+    let page = StatusPage::query().first_or_fail().await?;
+
+    app.get("/status/acme")
+        .await
+        .assert_inertia()
+        .equals("page.logo_url", "https://cdn.acme.test/logo.svg")
+        .equals("page.theme", "light")
+        .equals("page.footer_text", "Questions? Mail support@acme.test");
+
+    app.get(format!("/status-pages/{}/edit", page.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("page.theme", "light")
+        .equals("page.logo_url", "https://cdn.acme.test/logo.svg")
+        .equals(
+            "badges.page",
+            format!("{}/status/acme/badge.svg", laravel::config().app.url),
+        );
+
+    app.post("/status-pages")
+        .acting_as(&user)
+        .json(json!({ "name": "Other", "slug": "other", "logo_url": "http://cdn.acme.test/logo.svg" }))
+        .await
+        .assert_invalid(&["logo_url"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn monitors_are_listed_in_the_order_they_were_placed(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let shop = create!(MonitorGroup::factory() { name: "Shop" }).await?;
+    let billing = create!(MonitorGroup::factory() { name: "Billing" }).await?;
+    let api = create!(Monitor::factory() { name: "API" }).await?;
+    let checkout = create!(Monitor::factory() { name: "Checkout", group_id: Some(shop.id) }).await?;
+    let cart = create!(Monitor::factory() { name: "Cart", group_id: Some(shop.id) }).await?;
+    let invoices = create!(Monitor::factory() { name: "Invoices", group_id: Some(billing.id) }).await?;
+
+    app.post("/status-pages")
+        .acting_as(&user)
+        .json(json!({
+            "name": "Acme status",
+            "slug": "acme",
+            "published": true,
+            "monitor_ids": [checkout.id, api.id, invoices.id, cart.id, checkout.id],
+        }))
+        .await
+        .assert_redirect_to("/status-pages");
+
+    // A group stays together in the place of its first monitor, and monitors outside any group come last...
+    app.get("/status/acme")
+        .await
+        .assert_inertia()
+        .has_count("status.monitors", 4)
+        .equals("status.monitors.0.name", "Checkout")
+        .equals("status.monitors.1.name", "Cart")
+        .equals("status.monitors.2.name", "Invoices")
+        .equals("status.monitors.3.name", "API");
+
+    let page = StatusPage::query().first_or_fail().await?;
+
+    app.get(format!("/status-pages/{}/edit", page.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("page.monitor_ids", json!([checkout.id, cart.id, invoices.id, api.id]))
+        .equals("badges.monitors.0.name", "Checkout");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_published_page_has_a_badge_of_its_overall_status(app: Application) -> laravel::Result<()> {
+    let page = create!(StatusPage::factory() { slug: "acme" }).await?;
+    let api = create!(Monitor::factory() { name: "API", status: MonitorStatus::Up }).await?;
+    let web = create!(Monitor::factory() { name: "Website", status: MonitorStatus::Down }).await?;
+    page.monitors().attach([&api, &web]).await?;
+    create!(StatusPage::factory().unpublished() { slug: "draft" }).await?;
+
+    app.get("/status/acme/badge.svg")
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/svg+xml; charset=utf-8")
+        .assert_header("cache-control", "public, max-age=60")
+        .assert_header_missing("set-cookie")
+        .assert_see("status: partial outage");
+
+    app.get("/status/acme/badge.svg?label=Acme%20%3Cb%3E")
+        .await
+        .assert_ok()
+        .assert_see("Acme &lt;b&gt;: partial outage");
+
+    app.get("/status/draft/badge.svg").await.assert_not_found();
+    app.get("/status/unknown/badge.svg").await.assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_monitors_on_the_page_have_a_badge(app: Application) -> laravel::Result<()> {
+    let page = create!(StatusPage::factory() { slug: "acme" }).await?;
+    let api = create!(Monitor::factory() { name: "API", status: MonitorStatus::Up }).await?;
+    let web = create!(Monitor::factory() { name: "Website", status: MonitorStatus::Down }).await?;
+    let paused = create!(Monitor::factory().paused() { name: "Batch", status: MonitorStatus::Up }).await?;
+    let hidden = create!(Monitor::factory() { name: "Internal", status: MonitorStatus::Up }).await?;
+    page.monitors().attach([&api, &web, &paused]).await?;
+
+    for (monitor, expected) in [(&api, "API: up"), (&web, "Website: down"), (&paused, "Batch: paused")] {
+        app.get(format!("/status/acme/monitors/{}/badge.svg", monitor.id))
+            .await
+            .assert_ok()
+            .assert_header("content-type", "image/svg+xml; charset=utf-8")
+            .assert_see(expected);
+    }
+
+    app.get(format!("/status/acme/monitors/{}/badge.svg?label=uptime", api.id))
+        .await
+        .assert_see("uptime: up");
+    app.get(format!("/status/acme/monitors/{}/badge.svg", hidden.id))
+        .await
+        .assert_not_found();
+
+    Ok(())
+}

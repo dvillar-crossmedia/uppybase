@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { Announcements } from '@/components/announcements';
+import { StatusBadges } from '@/components/status-badges';
 import { StatusPageForm } from '@/components/status-page-form';
 import {
     AlertDialog,
@@ -18,16 +19,17 @@ import { Button } from '@/components/ui/button';
 import { AppLayout } from '@/layouts/app-layout';
 import { FormPage } from '@/layouts/form-page';
 import { t } from '@/lib/i18n';
-import type { Announcement, MonitorOption, StatusPageFormData } from '@/types';
+import type { Announcement, MonitorOption, StatusBadges as Badges, StatusPageFormData } from '@/types';
 
 interface Props {
     page: StatusPageFormData & { id: string };
     monitors: MonitorOption[];
     app_host: string;
     announcements: Announcement[];
+    badges: Badges;
 }
 
-export default function Edit({ page, monitors, app_host, announcements }: Props) {
+export default function Edit({ page, monitors, app_host, announcements, badges }: Props) {
     return (
         <FormPage title={t('statusPages.edit_.title')} back={{ href: '/status-pages', label: t('statusPages.back') }}>
             <div className="grid gap-6">
@@ -40,6 +42,8 @@ export default function Edit({ page, monitors, app_host, announcements }: Props)
                 />
 
                 <Announcements pageId={page.id} announcements={announcements} />
+
+                <StatusBadges badges={badges} published={page.published} />
 
                 <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
                     <div className="grid gap-1">

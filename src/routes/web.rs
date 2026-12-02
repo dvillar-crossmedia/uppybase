@@ -7,8 +7,8 @@ use crate::http::handlers::{
     accepted_invitations, announcements, api_keys, api_reference, command_palette, environments, group_pauses, groups,
     invitation_resends, invitations, maintenance_windows, monitor_pauses, monitors, notification_channel_tests,
     notification_channels, password_reset_links, password_resets, passwords, profile, public_status_pages,
-    recovery_codes, security, sessions, settings, setup, status_pages, tags, two_factor, two_factor_challenges,
-    two_factor_confirmations, user_two_factor, users,
+    recovery_codes, security, sessions, settings, setup, status_page_badges, status_page_monitor_badges, status_pages,
+    tags, two_factor, two_factor_challenges, two_factor_confirmations, user_two_factor, users,
 };
 use crate::http::middleware::require_admin;
 
@@ -59,6 +59,17 @@ pub fn routes(route: &mut Router) {
     // Public pages are read-only, so they skip the session rather than store one for every visitor.
     route
         .get("/status/{status_page:slug}", public_status_pages::show)
+        .without_middleware::<StartSession>()
+        .without_middleware::<PreventRequestForgery>();
+    route
+        .get("/status/{status_page:slug}/badge.svg", status_page_badges::show)
+        .without_middleware::<StartSession>()
+        .without_middleware::<PreventRequestForgery>();
+    route
+        .get(
+            "/status/{status_page:slug}/monitors/{monitor}/badge.svg",
+            status_page_monitor_badges::show,
+        )
         .without_middleware::<StartSession>()
         .without_middleware::<PreventRequestForgery>();
 

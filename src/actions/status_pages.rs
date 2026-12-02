@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::cache;
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -9,7 +11,11 @@ use serde::{Deserialize, Serialize};
 use crate::actions::maintenance::{self, Maintenance};
 use crate::actions::uptime::{self, Bucket};
 use crate::http::middleware::host_of;
-use crate::models::{Announcement, AnnouncementLevel, Incident, Monitor, MonitorStatus, Recurrence, StatusPage};
+use laravel::model::joined;
+
+use crate::models::{
+    Announcement, AnnouncementLevel, Incident, Monitor, MonitorStatus, PagePlacement, PageTheme, Recurrence, StatusPage,
+};
 
 const HISTORY_DAYS: i64 = 90;
 const INCIDENT_DAYS: i64 = 14;
@@ -91,12 +97,7 @@ pub async fn forget_all() -> laravel::Result<()> {
 }
 
 async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
-    let mut monitors = page.monitors().query().with(Monitor::group).get().await?;
-    monitors.sort_by_key(|monitor| {
-        let group = monitor.group.as_ref().map(|group| group.name.to_lowercase());
-
-        (group.is_none(), group, monitor.name.clone())
-    });
+    let monitors = in_page_order(page).await?;
     let ids: Vec<Uuid> = monitors.iter().map(|monitor| monitor.id).collect();
 
     let mut history = uptime::daily_history(&ids, HISTORY_DAYS).await?;
@@ -147,6 +148,30 @@ async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
         maintenance,
         generated_at: laravel::now().timestamp(),
     })
+}
+
+/// Monitors as the page lists them. A group stays together and takes the place of its first monitor;
+/// monitors outside any group come last, and groups nobody ordered follow each other by name.
+pub async fn in_page_order(page: &StatusPage) -> laravel::Result<Vec<Monitor>> {
+    let placed = page.placed_monitors().await?;
+    let group_of = |monitor: &Monitor| monitor.group.as_ref().map(|group| group.name.to_lowercase());
+
+    let mut first_position: HashMap<Option<String>, i32> = HashMap::new();
+    for monitor in &placed {
+        first_position.entry(group_of(monitor)).or_insert(monitor.join.position);
+    }
+
+    let mut monitors: Vec<(i32, Monitor)> = placed
+        .into_iter()
+        .map(|monitor| (first_position[&group_of(&monitor)], monitor.model))
+        .collect();
+    monitors.sort_by_key(|(first, monitor)| {
+        let group = group_of(monitor);
+
+        (group.is_none(), *first, group)
+    });
+
+    Ok(monitors.into_iter().map(|(_, monitor)| monitor).collect())
 }
 
 async fn recent_incidents(monitors: &[Monitor], ids: &[Uuid]) -> laravel::Result<Vec<PublicIncident>> {
@@ -230,9 +255,13 @@ pub struct StatusPageSettings {
     pub slug: String,
     pub description: Option<String>,
     pub published: Option<bool>,
+    /// In the order the page lists them.
     pub monitor_ids: Option<Vec<Uuid>>,
     /// Like `description`, left out means none.
     pub custom_domain: Option<String>,
+    pub logo_url: Option<String>,
+    pub theme: Option<PageTheme>,
+    pub footer_text: Option<String>,
 }
 
 pub async fn create(settings: StatusPageSettings) -> laravel::Result<StatusPage> {
@@ -245,11 +274,13 @@ pub async fn create(settings: StatusPageSettings) -> laravel::Result<StatusPage>
         description: settings.description,
         published: settings.published.unwrap_or(false),
         custom_domain: settings.custom_domain,
+        logo_url: settings.logo_url,
+        theme: settings.theme.unwrap_or_default(),
+        footer_text: settings.footer_text,
     })
     .await?;
 
-    let monitor_ids = existing_monitor_ids(settings.monitor_ids.unwrap_or_default()).await?;
-    page.monitors().sync(&monitor_ids).await?;
+    place(&page, settings.monitor_ids.unwrap_or_default()).await?;
 
     Ok(page)
 }
@@ -259,17 +290,21 @@ pub async fn update(mut page: StatusPage, settings: StatusPageSettings) -> larav
     ensure_domain_is_free(settings.custom_domain.as_deref(), Some(page.id)).await?;
 
     let published = settings.published.unwrap_or(page.published);
+    let theme = settings.theme.unwrap_or(page.theme);
     update!(page {
         name: settings.name,
         slug: settings.slug,
         description: settings.description,
         published,
         custom_domain: settings.custom_domain,
+        logo_url: settings.logo_url,
+        theme,
+        footer_text: settings.footer_text,
     })
     .await?;
 
     if let Some(monitor_ids) = settings.monitor_ids {
-        page.monitors().sync(&existing_monitor_ids(monitor_ids).await?).await?;
+        place(&page, monitor_ids).await?;
     }
 
     cache::forget(&page.cache_key()).await?;
@@ -312,11 +347,25 @@ async fn ensure_domain_is_free(domain: Option<&str>, own_id: Option<Uuid>) -> la
     Ok(())
 }
 
-// Ids of monitors deleted while the form was open are dropped instead of failing the save...
-async fn existing_monitor_ids(monitor_ids: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
-    Ok(Monitor::find_many(monitor_ids)
+/// Puts exactly these monitors on the page, in this order.
+async fn place(page: &StatusPage, monitor_ids: Vec<Uuid>) -> laravel::Result<()> {
+    // Ids of monitors deleted while the form was open are dropped instead of failing the save...
+    let existing: Vec<Uuid> = Monitor::find_many(monitor_ids.clone())
         .await?
         .iter()
         .map(|monitor| monitor.id)
-        .collect())
+        .collect();
+
+    let mut placements = Vec::new();
+    for id in monitor_ids {
+        if existing.contains(&id) && !placements.iter().any(|(placed, _)| *placed == id) {
+            let position = i32::try_from(placements.len())?;
+
+            placements.push((id, joined!(PagePlacement { position })));
+        }
+    }
+
+    page.monitors().sync(placements).await?;
+
+    Ok(())
 }

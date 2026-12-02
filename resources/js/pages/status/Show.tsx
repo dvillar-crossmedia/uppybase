@@ -7,15 +7,22 @@ import { StatusDot, displayStatus, type DisplayStatus } from '@/components/statu
 import { ThemeToggle } from '@/components/theme-toggle';
 import { UptimeBar } from '@/components/uptime-bar';
 import { useLive } from '@/hooks/use-live';
+import { useForcedTheme } from '@/hooks/use-theme';
 import { formatDateTime, formatRelative, formatSpan, formatUptime } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { formatSchedule, formatWindow } from '@/lib/maintenance';
 import { cn } from '@/lib/utils';
-import type { OverallStatus, PublicStatus } from '@/types';
+import type { OverallStatus, PageTheme, PublicStatus } from '@/types';
 import type { PublicMaintenance } from '@/types/maintenance';
 
 interface Props {
-    page: { name: string; description: string | null };
+    page: {
+        name: string;
+        description: string | null;
+        logo_url: string | null;
+        theme: PageTheme;
+        footer_text: string | null;
+    };
     status: PublicStatus;
 }
 
@@ -43,6 +50,7 @@ const tones: Record<DisplayStatus, string> = {
 
 export default function Show({ page, status }: Props) {
     useLive(['status'], 30_000);
+    useForcedTheme(page.theme === 'auto' ? null : page.theme);
 
     const banner = banners[status.overall];
     const Icon = banner.icon;
@@ -52,11 +60,22 @@ export default function Show({ page, status }: Props) {
             <Head title={page.name} />
 
             <header className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                    <h1 className="text-2xl font-semibold tracking-tight">{page.name}</h1>
-                    {page.description && <p className="mt-1 text-muted-foreground">{page.description}</p>}
+                <div className="flex min-w-0 items-center gap-4">
+                    {page.logo_url && (
+                        <img
+                            src={page.logo_url}
+                            alt=""
+                            className="h-10 max-w-32 shrink-0 object-contain"
+                            // A logo that fails to load leaves no gap next to the name...
+                            onError={(event) => (event.currentTarget.hidden = true)}
+                        />
+                    )}
+                    <div className="min-w-0">
+                        <h1 className="text-2xl font-semibold tracking-tight">{page.name}</h1>
+                        {page.description && <p className="mt-1 text-muted-foreground">{page.description}</p>}
+                    </div>
                 </div>
-                <ThemeToggle />
+                {page.theme === 'auto' && <ThemeToggle />}
             </header>
 
             <div className={cn('mt-8 flex items-center gap-3 rounded-xl border px-5 py-4', banner.className)}>
@@ -162,10 +181,17 @@ export default function Show({ page, status }: Props) {
                 )}
             </section>
 
-            <footer className="mt-16 flex items-center justify-center gap-1.5 text-xs text-subtle">
-                {t('status.poweredBy')}
-                <Logo className="size-4" />
-                <span className="font-semibold text-muted-foreground">uppybase</span>
+            <footer className="mt-16 grid justify-items-center gap-4 text-xs text-subtle">
+                {page.footer_text && (
+                    <p className="max-w-prose text-center text-sm whitespace-pre-line text-muted-foreground">
+                        {page.footer_text}
+                    </p>
+                )}
+                <p className="flex items-center gap-1.5">
+                    {t('status.poweredBy')}
+                    <Logo className="size-4" />
+                    <span className="font-semibold text-muted-foreground">uppybase</span>
+                </p>
             </footer>
         </div>
     );

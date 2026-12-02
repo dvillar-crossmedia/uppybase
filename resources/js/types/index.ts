@@ -188,8 +188,21 @@ export interface StatusPageFormData {
     slug: string;
     description: string | null;
     published: boolean;
+    /** In the order the page lists them. */
     monitor_ids: string[];
     custom_domain: string | null;
+    logo_url: string | null;
+    theme: PageTheme;
+    footer_text: string | null;
+}
+
+/** `auto` follows each visitor's own preference. */
+export type PageTheme = 'auto' | 'light' | 'dark';
+
+/** Addresses of the SVG badges a published status page serves. */
+export interface StatusBadges {
+    page: string;
+    monitors: { name: string; url: string }[];
 }
 
 export type AnnouncementLevel = 'info' | 'warning' | 'critical';

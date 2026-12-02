@@ -559,7 +559,33 @@
             "publishedHint": "Unpublished pages return a 404 to visitors.",
             "monitors": "Monitors",
             "monitorsHint": "Visitors see each monitor's name, status and uptime, never its address or error messages.",
-            "noMonitors": "Create a monitor first to add it to a page."
+            "noMonitors": "Create a monitor first to add it to a page.",
+            "order": "Order on the page",
+            "orderHint": "Monitors in a group stay together, in the place of the group's first monitor. Monitors without a group come last.",
+            "moveUp": "Move {name} up",
+            "moveDown": "Move {name} down",
+            "appearance": "Appearance",
+            "appearanceHint": "How the public page looks to visitors.",
+            "logo": "Logo",
+            "logoHint": "The https:// address of an image, shown next to the name. Leave empty for no logo.",
+            "theme": "Theme",
+            "themes": {
+                "auto": "Visitor's choice",
+                "light": "Always light",
+                "dark": "Always dark"
+            },
+            "footer": "Footer text",
+            "footerHint": "Shown at the bottom of the page, for a contact address or a link to your site."
+        },
+        "badges": {
+            "title": "Badges",
+            "description": "Small images of the current status, for a README or your website. Anyone with the address can load them.",
+            "unpublished": "Badges work once the page is published.",
+            "page": "Overall status",
+            "markdown": "Markdown",
+            "monitors": "One badge per monitor",
+            "labelHint": "Add ?label=Your%20text to an address to change the left half of a badge.",
+            "copy": "Copy the badge address of {name}"
         },
         "danger": {
             "delete": "Delete status page",

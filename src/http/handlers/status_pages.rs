@@ -4,9 +4,10 @@ use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 use crate::actions::status_pages::{self as status_page_actions, StatusPageSettings};
+use crate::http::handlers::{status_page_badges, status_page_monitor_badges};
 use crate::http::middleware::host_of;
 use crate::http::toast;
-use crate::models::{Announcement, Monitor, StatusPage};
+use crate::models::{Announcement, Monitor, PageTheme, StatusPage};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -27,6 +28,15 @@ pub struct StatusPageForm {
             .message("Enter a domain name such as status.example.com, without https://, a path or a port.")
     )]
     custom_domain: Option<String>,
+    #[validate(
+        url,
+        max_length(2048),
+        regex(r"\Ahttps://").message("Enter an https:// address, so the logo also loads on a secure page.")
+    )]
+    logo_url: Option<String>,
+    theme: Option<PageTheme>,
+    #[validate(max_length(500))]
+    footer_text: Option<String>,
 }
 
 pub async fn index() -> laravel::Result<Page> {
@@ -58,7 +68,7 @@ pub async fn create() -> laravel::Result<Page> {
     Ok(inertia::render(
         "status-pages/Create",
         props! {
-            page => json!({ "name": "", "slug": "", "description": "", "published": true, "monitor_ids": [], "custom_domain": "" }),
+            page => json!({ "name": "", "slug": "", "description": "", "published": true, "monitor_ids": [], "custom_domain": "", "logo_url": "", "theme": "auto", "footer_text": "" }),
             monitors => monitor_options().await?,
             app_host => host_of(&laravel::config().app.url),
         },
@@ -74,13 +84,15 @@ pub async fn store(Valid(form): Valid<StatusPageForm>) -> laravel::Result<Redire
 }
 
 pub async fn edit(status_page: StatusPage) -> laravel::Result<Page> {
-    let monitor_ids: Vec<Uuid> = status_page
-        .monitors()
-        .get()
-        .await?
-        .iter()
-        .map(|monitor| monitor.id)
-        .collect();
+    let placed = status_page_actions::in_page_order(&status_page).await?;
+    let monitor_ids: Vec<Uuid> = placed.iter().map(|monitor| monitor.id).collect();
+    let mut monitor_badges = Vec::with_capacity(placed.len());
+    for monitor in &placed {
+        monitor_badges.push(json!({
+            "name": monitor.name,
+            "url": route!(status_page_monitor_badges::show, &status_page.slug, monitor.id)?,
+        }));
+    }
     let announcements = status_page
         .announcements()
         .order_by(Announcement::created_at.desc())
@@ -100,10 +112,17 @@ pub async fn edit(status_page: StatusPage) -> laravel::Result<Page> {
                 "published": status_page.published,
                 "monitor_ids": monitor_ids,
                 "custom_domain": status_page.custom_domain,
+                "logo_url": status_page.logo_url,
+                "theme": status_page.theme,
+                "footer_text": status_page.footer_text,
             }),
             monitors => monitor_options().await?,
             app_host => host_of(&laravel::config().app.url),
             announcements,
+            badges => json!({
+                "page": route!(status_page_badges::show, &status_page.slug)?,
+                "monitors": monitor_badges,
+            }),
         },
     ))
 }
@@ -132,6 +151,9 @@ impl StatusPageForm {
             published: self.published,
             monitor_ids: self.monitor_ids,
             custom_domain: self.custom_domain,
+            logo_url: self.logo_url,
+            theme: self.theme,
+            footer_text: self.footer_text,
         }
     }
 }

@@ -12,7 +12,7 @@ const PAGE_ASSETS: [&str; 2] = ["/favicon.svg", "/favicon.ico"];
 /// can't know the custom domains stored in the database.
 ///
 /// The app's own host and its subdomains get the whole app. A status page's custom domain gets
-/// that page at `/` and its assets, and nothing else. Any other host is rejected, so a forged
+/// that page at `/`, its badges and its assets, and nothing else. Any other host is rejected, so a forged
 /// `Host` can't poison the absolute URLs the app builds from it. Heartbeats are the exception: the
 /// scripts that send them often reach the app on an internal address, and the answer holds no URL. Unlike `TrustHosts`, the check
 /// also runs in `testing`, so the test suite covers it; only `local` answers every host.
@@ -49,7 +49,9 @@ fn unknown_host(host: &str, app_url: &str) -> Response {
 /// reveal which of them exist. Cookies are dropped both ways: nothing on this host needs them, and
 /// none can be planted for a host that shares a parent domain with the app.
 async fn serve_status_page(request: Request, next: Next, slug: &str) -> laravel::Result<Response> {
-    let is_page = request.path() == "/" && matches!(*request.method(), Method::GET | Method::HEAD);
+    let is_read = matches!(*request.method(), Method::GET | Method::HEAD);
+    let is_badge = is_read && request.path().ends_with("/badge.svg");
+    let is_page = is_read && (request.path() == "/" || is_badge);
     let is_asset = request.path().starts_with("/build/") || PAGE_ASSETS.contains(&request.path());
 
     if !is_page && !is_asset {
@@ -59,7 +61,7 @@ async fn serve_status_page(request: Request, next: Next, slug: &str) -> laravel:
     let mut request = request.into_http();
     request.headers_mut().remove(header::COOKIE);
 
-    // Only the route changes: the request's path, and so the page URL Inertia reloads, stay `/`.
+    // Only the route changes: the request's path, and so the page URL Inertia reloads, stay as they were.
     if is_page {
         let original = request.uri().clone();
         request.extensions_mut().get_or_insert_with(|| OriginalUri(original));
@@ -70,7 +72,8 @@ async fn serve_status_page(request: Request, next: Next, slug: &str) -> laravel:
             .as_ref()
             .and_then(|path| path.query())
             .map(|query| format!("?{query}"));
-        uri.path_and_query = Some(format!("/status/{slug}{}", query.unwrap_or_default()).parse()?);
+        let path = if is_badge { request.uri().path() } else { "" };
+        uri.path_and_query = Some(format!("/status/{slug}{path}{}", query.unwrap_or_default()).parse()?);
         *request.uri_mut() = Uri::from_parts(uri)?;
     }
 

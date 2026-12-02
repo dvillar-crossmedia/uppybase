@@ -1,5 +1,6 @@
 pub mod alerts;
 pub mod announcements;
+pub mod badges;
 pub mod engine;
 pub mod environments;
 pub mod groups;

@@ -2700,6 +2700,10 @@
                     "url",
                     "monitor_ids",
                     "custom_domain",
+                    "logo_url",
+                    "theme",
+                    "footer_text",
+                    "badge_url",
                     "created_at",
                     "updated_at"
                 ],
@@ -2729,9 +2733,26 @@
                         "type": ["string", "null"],
                         "description": "A domain of its own that serves the page at its root, such as `status.example.com`, once its DNS points at uppybase."
                     },
+                    "logo_url": {
+                        "type": ["string", "null"],
+                        "format": "uri",
+                        "description": "An image shown next to the page's name."
+                    },
+                    "theme": {
+                        "$ref": "#/components/schemas/PageTheme"
+                    },
+                    "footer_text": {
+                        "type": ["string", "null"],
+                        "description": "Text shown at the bottom of the page."
+                    },
+                    "badge_url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "An SVG image of the page's overall status, for a README or website. It is public while the page is published and takes `?label=` to change its left half. Each monitor on the page has one too, at `/status/{slug}/monitors/{monitor_id}/badge.svg`."
+                    },
                     "monitor_ids": {
                         "type": "array",
-                        "description": "The monitors on the page, ordered by name.",
+                        "description": "The monitors on the page, in the order they were placed. On the page a group stays together in the place of its first monitor, and monitors without a group come last.",
                         "items": {
                             "$ref": "#/components/schemas/Id"
                         }
@@ -2751,6 +2772,10 @@
                     "published": true,
                     "url": "https://uptime.example.com/status/acme",
                     "custom_domain": "status.acme.com",
+                    "logo_url": "https://acme.com/logo.svg",
+                    "theme": "auto",
+                    "footer_text": null,
+                    "badge_url": "https://uptime.example.com/status/acme/badge.svg",
                     "monitor_ids": ["0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c4d"],
                     "created_at": "2026-01-02T10:00:00.000000Z",
                     "updated_at": "2026-01-02T10:00:00.000000Z"
@@ -2784,7 +2809,30 @@
                         "items": {
                             "$ref": "#/components/schemas/Id"
                         },
-                        "description": "The monitors to show, replacing the current ones. Ids of monitors that do not exist are ignored, so check the response. Empty on create when left out; kept on update when left out."
+                        "description": "The monitors to show, in the order the page lists them, replacing the current ones. Ids of monitors that do not exist are ignored, so check the response. Empty on create when left out; kept on update when left out."
+                    },
+                    "logo_url": {
+                        "type": ["string", "null"],
+                        "format": "uri",
+                        "maxLength": 2048,
+                        "pattern": "^https://",
+                        "description": "The `https://` address of an image to show next to the page's name. Cleared when left out, like `description`."
+                    },
+                    "theme": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PageTheme"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "`auto` on create when left out; kept on update when left out."
+                    },
+                    "footer_text": {
+                        "type": ["string", "null"],
+                        "maxLength": 500,
+                        "description": "Text shown at the bottom of the page. Cleared when left out, like `description`."
                     },
                     "custom_domain": {
                         "type": ["string", "null"],
@@ -2793,6 +2841,11 @@
                         "description": "A domain name without scheme, path or port, lowercased before it is checked. It must be unique and must not be uppybase's own host. Cleared when left out, like `description`."
                     }
                 }
+            },
+            "PageTheme": {
+                "type": "string",
+                "enum": ["auto", "light", "dark"],
+                "description": "Which colours visitors get: `auto` follows each visitor's own preference, the others show the page one way for everyone."
             },
             "AnnouncementLevel": {
                 "type": "string",

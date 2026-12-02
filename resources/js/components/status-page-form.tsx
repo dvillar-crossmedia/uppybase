@@ -1,15 +1,20 @@
 import { Link, useForm } from '@inertiajs/react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { FormEvent } from 'react';
 
 import { Field } from '@/components/field';
 import { MonitorChecklist } from '@/components/monitor-checklist';
 import { Section } from '@/components/section';
+import { Segmented } from '@/components/segmented';
+import { TextAreaField } from '@/components/text-area-field';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { keepErrorsInView } from '@/lib/form';
 import { t } from '@/lib/i18n';
-import type { MonitorOption, StatusPageFormData } from '@/types';
+import type { MonitorOption, PageTheme, StatusPageFormData } from '@/types';
+
+const themes = ['auto', 'light', 'dark'] as const;
 
 interface Props {
     page: StatusPageFormData;
@@ -23,6 +28,8 @@ export function StatusPageForm({ page, monitors, appHost, submitLabel }: Props) 
         ...page,
         description: page.description ?? '',
         custom_domain: page.custom_domain ?? '',
+        logo_url: page.logo_url ?? '',
+        footer_text: page.footer_text ?? '',
     });
     const { data, errors } = form;
     const domain = data.custom_domain?.trim().toLowerCase();
@@ -36,6 +43,15 @@ export function StatusPageForm({ page, monitors, appHost, submitLabel }: Props) 
             form.post('/status-pages', keepErrorsInView);
         }
     }
+
+    function move(index: number, by: -1 | 1) {
+        const ids = [...data.monitor_ids];
+        [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
+
+        form.setData('monitor_ids', ids);
+    }
+
+    const placed = data.monitor_ids.flatMap((id) => monitors.find((monitor) => monitor.id === id) ?? []);
 
     function rename(name: string) {
         // The address follows the name until someone edits it by hand; existing pages keep theirs.
@@ -103,6 +119,81 @@ export function StatusPageForm({ page, monitors, appHost, submitLabel }: Props) 
                         onChange={(ids) => form.setData('monitor_ids', ids)}
                     />
                 )}
+                {placed.length > 1 && (
+                    <div className="grid gap-2">
+                        <div className="grid gap-1">
+                            <Label>{t('statusPages.form.order')}</Label>
+                            <p className="text-sm text-muted-foreground">{t('statusPages.form.orderHint')}</p>
+                        </div>
+                        <ol className="divide-y rounded-lg border bg-background">
+                            {placed.map((monitor, index) => (
+                                <li key={monitor.id} className="flex items-center gap-3 py-1.5 pr-1.5 pl-3">
+                                    <span className="w-5 font-mono text-xs text-subtle tabular-nums">{index + 1}</span>
+                                    <span className="truncate text-sm font-medium">{monitor.name}</span>
+                                    {monitor.group && (
+                                        <span className="truncate text-xs text-subtle">{monitor.group}</span>
+                                    )}
+                                    <span className="ml-auto flex shrink-0">
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            disabled={index === 0}
+                                            aria-label={t('statusPages.form.moveUp', { name: monitor.name })}
+                                            onClick={() => move(index, -1)}
+                                        >
+                                            <ArrowUp />
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            disabled={index === placed.length - 1}
+                                            aria-label={t('statusPages.form.moveDown', { name: monitor.name })}
+                                            onClick={() => move(index, 1)}
+                                        >
+                                            <ArrowDown />
+                                        </Button>
+                                    </span>
+                                </li>
+                            ))}
+                        </ol>
+                    </div>
+                )}
+            </Section>
+
+            <Section title={t('statusPages.form.appearance')} description={t('statusPages.form.appearanceHint')}>
+                <Field
+                    name="logo_url"
+                    type="url"
+                    label={t('statusPages.form.logo')}
+                    hint={t('statusPages.form.logoHint')}
+                    placeholder="https://example.com/logo.svg"
+                    value={data.logo_url ?? ''}
+                    error={errors.logo_url}
+                    onChange={(event) => form.setData('logo_url', event.target.value)}
+                    className="font-mono"
+                />
+                <div className="grid gap-2">
+                    <Label>{t('statusPages.form.theme')}</Label>
+                    <div>
+                        <Segmented<PageTheme>
+                            label={t('statusPages.form.theme')}
+                            value={data.theme}
+                            options={themes.map((value) => ({ value, label: t(`statusPages.form.themes.${value}`) }))}
+                            onChange={(theme) => form.setData('theme', theme)}
+                        />
+                    </div>
+                    {errors.theme && <p className="text-sm text-destructive">{errors.theme}</p>}
+                </div>
+                <TextAreaField
+                    name="footer_text"
+                    label={t('statusPages.form.footer')}
+                    hint={t('statusPages.form.footerHint')}
+                    value={data.footer_text ?? ''}
+                    error={errors.footer_text}
+                    onChange={(event) => form.setData('footer_text', event.target.value)}
+                />
             </Section>
 
             <Section title={t('statusPages.domain.title')} description={t('statusPages.domain.description')}>

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -10,6 +10,19 @@ export function useTheme() {
     const preference = useSyncExternalStore(subscribe, stored, () => 'system' as const);
 
     return { preference, choose };
+}
+
+/** Shows the page in one theme whatever the visitor prefers, for as long as it is mounted. */
+export function useForcedTheme(theme: 'light' | 'dark' | null) {
+    useLayoutEffect(() => {
+        if (!theme) {
+            return;
+        }
+
+        apply(theme);
+
+        return () => apply(stored());
+    }, [theme]);
 }
 
 function choose(next: ThemePreference) {

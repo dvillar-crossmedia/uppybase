@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 
 use laravel::cache;
-use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, Joined, create, factory, join_row, model};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use crate::models::{Announcement, Monitor};
 
@@ -20,16 +21,53 @@ pub struct StatusPage {
     #[default]
     pub published: bool,
     pub custom_domain: Option<String>,
+    /// An image shown next to the page's name, loaded by the visitor from wherever it is hosted.
+    pub logo_url: Option<String>,
+    #[default]
+    pub theme: PageTheme,
+    pub footer_text: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
     #[belongs_to_many]
-    pub monitors: BelongsToMany<Monitor>,
+    pub monitors: BelongsToMany<Monitor, PagePlacement>,
     #[has_many]
     pub announcements: HasMany<Announcement>,
 }
 
+/// Where a monitor sits on a status page.
+#[join_row(table = "monitor_status_page")]
+pub struct PagePlacement {
+    #[default]
+    pub position: i32,
+}
+
+/// Which colours visitors get: their own preference, or one the page insists on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum PageTheme {
+    #[default]
+    Auto,
+    Light,
+    Dark,
+}
+
 impl StatusPage {
+    /// The page's monitors with their group, as placed and by name where placements tie.
+    pub async fn placed_monitors(&self) -> laravel::Result<Vec<Joined<Monitor, PagePlacement>>> {
+        self.monitors()
+            .joined()
+            .query(|monitors| {
+                monitors
+                    .with(Monitor::group)
+                    .order_by(PagePlacement::position.asc())
+                    .order_by(Monitor::name.asc())
+                    .order_by(Monitor::id.asc())
+            })
+            .get()
+            .await
+    }
+
     pub fn cache_key(&self) -> String {
         format!("status-page:{}", self.id)
     }

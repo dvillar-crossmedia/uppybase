@@ -25,6 +25,8 @@ pub mod security;
 pub mod sessions;
 pub mod settings;
 pub mod setup;
+pub mod status_page_badges;
+pub mod status_page_monitor_badges;
 pub mod status_pages;
 pub mod tags;
 pub mod two_factor;

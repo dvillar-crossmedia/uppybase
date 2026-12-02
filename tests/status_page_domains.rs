@@ -333,3 +333,27 @@ async fn heartbeats_are_accepted_on_any_host(app: Application) -> laravel::Resul
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_custom_domain_serves_the_badges_of_its_page(app: Application) -> laravel::Result<()> {
+    let page = acme_page().await?;
+    let monitor = page.monitors().query().first_or_fail().await?;
+
+    app.get("/badge.svg")
+        .header("host", DOMAIN)
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/svg+xml; charset=utf-8")
+        .assert_see("status: operational");
+    app.get(format!("/monitors/{}/badge.svg", monitor.id))
+        .header("host", DOMAIN)
+        .await
+        .assert_ok()
+        .assert_see("API: up");
+    app.get("/status/acme/badge.svg")
+        .header("host", DOMAIN)
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
