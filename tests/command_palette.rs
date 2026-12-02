@@ -1,4 +1,4 @@
-use app::models::{Monitor, Tag, User};
+use app::models::{Monitor, MonitorEnvironment, MonitorGroup, Tag, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -34,6 +34,32 @@ async fn the_palette_includes_each_monitors_tags(app: Application) -> laravel::R
         .assert_ok()
         .assert_json_path("0.tags.0.name", "billing")
         .assert_json_path("0.tags.0.color", "blue");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_palette_includes_each_monitors_group_and_environment(app: Application) -> laravel::Result<()> {
+    let user = User::factory().viewer().create().await?;
+    let acme = create!(MonitorGroup::factory() { name: "Acme" }).await?;
+    let production = create!(MonitorEnvironment::factory() { name: "Production" }).await?;
+    create!(Monitor::factory() {
+        name: "API",
+        group_id: Some(acme.id),
+        environment_id: Some(production.id),
+    })
+    .await?;
+    create!(Monitor::factory() { name: "Backup" }).await?;
+
+    app.get("/command-palette")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("0.name", "API")
+        .assert_json_path("0.group", "Acme")
+        .assert_json_path("0.environment", "Production")
+        .assert_json_path("1.group", json!(null))
+        .assert_json_path("1.environment", json!(null));
 
     Ok(())
 }

@@ -274,7 +274,6 @@
             "placeholder": "Add a tag…",
             "remove": "Remove {name}",
             "recolor": "Change the color of {name}, now {color}",
-            "filter": "Filter by tag",
             "all": "All",
             "color": {
                 "slate": "slate",
@@ -284,6 +283,52 @@
                 "pink": "pink",
                 "orange": "orange"
             }
+        },
+        "group": {
+            "label": "Group",
+            "placeholder": "No group",
+            "hint": "Pick a group or type a new name to create one.",
+            "none": "Ungrouped",
+            "count": {
+                "one": "1 monitor",
+                "other": "{count} monitors"
+            },
+            "actions": "Actions for {name}",
+            "pause": "Pause all",
+            "resume": "Resume all",
+            "only": "Show only this group",
+            "show": "Show every monitor in {name}"
+        },
+        "environment": {
+            "label": "Environment",
+            "placeholder": "No environment",
+            "hint": "Pick one of the suggestions or type your own.",
+            "presets": {
+                "production": "Production",
+                "staging": "Staging",
+                "development": "Development",
+                "testing": "Testing"
+            }
+        },
+        "picker": {
+            "create": "Create “{name}”",
+            "clear": "Clear {label}",
+            "suggestions": "Suggestions"
+        },
+        "filters": {
+            "label": "Filter monitors",
+            "group": "Group",
+            "environment": "Environment",
+            "allGroups": "All groups",
+            "allEnvironments": "All environments",
+            "clear": "Clear filters"
+        },
+        "checklist": {
+            "selectGroup": "Select all",
+            "clearGroup": "Clear all",
+            "selectGroupLabel": "Select every monitor in {name}",
+            "clearGroupLabel": "Clear every monitor in {name}",
+            "ungrouped": "Ungrouped"
         },
         "alerts": {
             "title": "Alerts",
@@ -312,6 +357,9 @@
         "placeholder": "Search monitors and actions…",
         "empty": "Nothing found.",
         "monitors": "Monitors",
+        "filters": "Filters",
+        "group": "Show group {name}",
+        "environment": "Show environment {name}",
         "actions": "Actions",
         "current": "This monitor",
         "theme": "Theme",
@@ -353,7 +401,14 @@
         "invitation_resent": "Invitation sent to {name} again. Earlier links no longer work",
         "profile_updated": "Profile saved",
         "password_updated": "Password changed",
-        "password_reset": "Password reset. Log in with your new password"
+        "password_reset": "Password reset. Log in with your new password",
+        "group_created": "{name} created",
+        "group_updated": "{name} saved",
+        "group_deleted": "{name} deleted",
+        "group_paused": "Every monitor in {name} is paused and will not be checked",
+        "group_resumed": "Monitors in {name} resumed",
+        "environment_updated": "{name} saved",
+        "environment_deleted": "{name} deleted"
     },
     "notifications": {
         "title": "Notifications",
@@ -580,6 +635,7 @@
         "ongoing": "Ongoing",
         "lasted": "Lasted {duration}",
         "empty": "No services are listed on this page yet.",
+        "ungrouped": "Other services",
         "poweredBy": "Powered by"
     },
     "apiKeys": {
@@ -694,6 +750,71 @@
             "submit": "Delete tag"
         }
     },
+    "groups": {
+        "title": "Groups",
+        "description": "A group holds everything of one customer, project or product. A monitor belongs to at most one group, and the overview shows a section for each.",
+        "new": "New group",
+        "edit": "Rename",
+        "delete": "Delete",
+        "cancel": "Cancel",
+        "empty": {
+            "title": "No groups yet",
+            "description": "Create a group here or type one while editing a monitor, then find its monitors together on the overview."
+        },
+        "count": {
+            "none": "No monitors",
+            "one": "1 monitor",
+            "other": "{count} monitors",
+            "show": "Show the monitors in {name}"
+        },
+        "form": {
+            "createTitle": "New group",
+            "createDescription": "Collect the monitors of one customer, project or product.",
+            "create": "Create group",
+            "editTitle": "Rename group",
+            "editDescription": "The new name shows for every monitor in this group.",
+            "save": "Save changes",
+            "name": "Name",
+            "namePlaceholder": "Acme Inc."
+        },
+        "confirm": {
+            "title": "Delete {name}?",
+            "none": "No monitor is in this group.",
+            "one": "1 monitor will leave this group. The monitor itself is kept and keeps being checked.",
+            "other": "{count} monitors will leave this group. The monitors themselves are kept and keep being checked.",
+            "submit": "Delete group"
+        }
+    },
+    "environments": {
+        "title": "Environments",
+        "description": "Environments say where a monitored service runs. One is added the first time a monitor uses it; renaming it changes it on every monitor.",
+        "edit": "Rename",
+        "delete": "Delete",
+        "cancel": "Cancel",
+        "empty": {
+            "title": "No environments in use",
+            "description": "Pick one such as Production or Staging while editing a monitor, or type your own, and it shows up here."
+        },
+        "count": {
+            "none": "No monitors",
+            "one": "1 monitor",
+            "other": "{count} monitors",
+            "show": "Show the monitors in {name}"
+        },
+        "form": {
+            "title": "Rename environment",
+            "description": "The new name shows for every monitor in this environment.",
+            "save": "Save changes",
+            "name": "Name"
+        },
+        "confirm": {
+            "title": "Delete {name}?",
+            "none": "No monitor uses this environment.",
+            "one": "1 monitor will no longer have an environment. The monitor itself is kept.",
+            "other": "{count} monitors will no longer have an environment. The monitors themselves are kept.",
+            "submit": "Delete environment"
+        }
+    },
     "profile": {
         "title": "Profile",
         "description": "Your name and the email address you log in with.",
@@ -707,7 +828,9 @@
         "title": "Settings",
         "profile": "Profile",
         "team": "Team",
+        "groups": "Groups",
         "tags": "Tags",
+        "environments": "Environments",
         "apiKeys": "API keys",
         "security": "Security",
         "done": "Done"

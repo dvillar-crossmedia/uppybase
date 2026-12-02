@@ -130,6 +130,7 @@ impl StatusPageForm {
 
 pub async fn monitor_options() -> laravel::Result<Vec<Value>> {
     let monitors = Monitor::query()
+        .with(Monitor::group)
         .order_by(Monitor::name.asc())
         .order_by(Monitor::id.asc())
         .get()
@@ -137,6 +138,13 @@ pub async fn monitor_options() -> laravel::Result<Vec<Value>> {
 
     Ok(monitors
         .iter()
-        .map(|monitor| json!({ "id": monitor.id, "name": monitor.name, "kind": monitor.probe.kind() }))
+        .map(|monitor| {
+            json!({
+                "id": monitor.id,
+                "name": monitor.name,
+                "kind": monitor.probe.kind(),
+                "group": monitor.group.as_ref().map(|group| &group.name),
+            })
+        })
         .collect())
 }

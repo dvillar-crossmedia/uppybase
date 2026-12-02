@@ -1,32 +1,65 @@
-import { Head, Link } from '@inertiajs/react';
-import { Activity, Plus, TriangleAlert } from 'lucide-react';
+import { Head, Link, router } from '@inertiajs/react';
+import { Activity, ChevronRight, Filter, MoreHorizontal, Pause, Play, Plus, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { EnvironmentLabel } from '@/components/environment-label';
+import { MonitorFilters, filterHref } from '@/components/monitor-filters';
 import { StatusDot, displayStatus, statusLabel, type DisplayStatus } from '@/components/status-dot';
-import { TagFilter } from '@/components/tag-filter';
 import { TagList } from '@/components/tag-chip';
 import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { UptimeBar } from '@/components/uptime-bar';
+import { useCollapsedSections } from '@/hooks/use-collapsed-sections';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useLive } from '@/hooks/use-live';
 import { AppLayout } from '@/layouts/app-layout';
 import { formatDuration, formatRelative, formatUptime } from '@/lib/format';
 import { t } from '@/lib/i18n';
-import type { MonitorSummary } from '@/types';
+import { cn } from '@/lib/utils';
+import type { MonitorEnvironment, MonitorGroup, MonitorSummary } from '@/types';
 import type { Tag } from '@/types/tags';
+
+/** A run of monitors shown together: one group, or (with `group` null) the monitors in none. */
+interface Section {
+    group: MonitorGroup | null;
+    status: DisplayStatus;
+    monitor_ids: string[];
+}
 
 interface Props {
     monitors: MonitorSummary[];
+    sections: Section[];
     tags: Tag[];
     tag: string | null;
+    groups: MonitorGroup[];
+    group: string | null;
+    environments: MonitorEnvironment[];
+    environment: string | null;
     engine: { scheduler: boolean; worker: boolean };
 }
 
 const columns = 'grid items-center gap-x-6 md:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_4.5rem_4.5rem_5.5rem]';
 
-export default function Index({ monitors, tags, tag, engine }: Props) {
-    useLive(['monitors', 'engine']);
+export default function Index({
+    monitors,
+    sections,
+    tags,
+    tag,
+    groups,
+    group,
+    environments,
+    environment,
+    engine,
+}: Props) {
+    useLive(['monitors', 'sections', 'engine']);
     const isAdmin = useIsAdmin();
+    const isGrouped = sections.some((section) => section.group !== null);
 
     return (
         <>
@@ -40,7 +73,12 @@ export default function Index({ monitors, tags, tag, engine }: Props) {
                 </div>
             </div>
 
-            <TagFilter tags={tags} active={tag} />
+            <MonitorFilters
+                groups={groups.map(({ name }) => name)}
+                environments={environments.map(({ name }) => name)}
+                tags={tags}
+                active={{ group, environment, tag }}
+            />
 
             {!(engine.scheduler && engine.worker) && <EngineWarning engine={engine} />}
 
@@ -57,11 +95,15 @@ export default function Index({ monitors, tags, tag, engine }: Props) {
                         <span className="text-right">{t('monitors.columns.response')}</span>
                         <span className="text-right">{t('monitors.columns.lastCheck')}</span>
                     </div>
-                    <ul className="divide-y">
-                        {monitors.map((monitor) => (
-                            <MonitorRow key={monitor.id} monitor={monitor} />
-                        ))}
-                    </ul>
+                    {isGrouped ? (
+                        <Sections sections={sections} monitors={monitors} isAdmin={isAdmin} />
+                    ) : (
+                        <ul className="divide-y">
+                            {monitors.map((monitor) => (
+                                <MonitorRow key={monitor.id} monitor={monitor} />
+                            ))}
+                        </ul>
+                    )}
                 </div>
             )}
         </>
@@ -69,6 +111,145 @@ export default function Index({ monitors, tags, tag, engine }: Props) {
 }
 
 Index.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
+
+function Sections({
+    sections,
+    monitors,
+    isAdmin,
+}: {
+    sections: Section[];
+    monitors: MonitorSummary[];
+    isAdmin: boolean;
+}) {
+    const { isCollapsed, toggle } = useCollapsedSections();
+    const byId = new Map(monitors.map((monitor) => [monitor.id, monitor]));
+
+    return (
+        <div className="divide-y">
+            {sections.map((section) => {
+                const key = section.group?.id ?? 'ungrouped';
+
+                return (
+                    <GroupSection
+                        key={key}
+                        id={key}
+                        section={section}
+                        members={section.monitor_ids.flatMap((id) => byId.get(id) ?? [])}
+                        isAdmin={isAdmin}
+                        isCollapsed={isCollapsed(key)}
+                        onToggle={() => toggle(key)}
+                    />
+                );
+            })}
+        </div>
+    );
+}
+
+function GroupSection({
+    id,
+    section,
+    members,
+    isAdmin,
+    isCollapsed,
+    onToggle,
+}: {
+    id: string;
+    section: Section;
+    members: MonitorSummary[];
+    isAdmin: boolean;
+    isCollapsed: boolean;
+    onToggle: () => void;
+}) {
+    const name = section.group?.name ?? t('monitors.group.none');
+    const listId = `section-${id}`;
+    const count =
+        members.length === 1
+            ? t('monitors.group.count.one')
+            : t('monitors.group.count.other', { count: members.length });
+
+    return (
+        <section aria-label={name}>
+            <div className="flex min-h-11 items-center gap-2 bg-surface-raised/40 py-1.5 pr-3 pl-4">
+                <h2 className="min-w-0 flex-1">
+                    <button
+                        type="button"
+                        aria-expanded={!isCollapsed}
+                        aria-controls={listId}
+                        onClick={onToggle}
+                        className="flex w-full min-w-0 items-center gap-2.5 rounded-sm py-1 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    >
+                        <ChevronRight
+                            aria-hidden
+                            className={cn(
+                                'size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+                                !isCollapsed && 'rotate-90',
+                            )}
+                        />
+                        <StatusDot status={section.status} still />
+                        <span className="sr-only">{statusLabel(section.status)}</span>
+                        <span
+                            className={cn('truncate text-sm font-semibold', !section.group && 'text-muted-foreground')}
+                        >
+                            {name}
+                        </span>
+                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{count}</span>
+                    </button>
+                </h2>
+                {section.group && <GroupActions group={section.group} members={members} isAdmin={isAdmin} />}
+            </div>
+            <ul id={listId} hidden={isCollapsed} className="divide-y border-t">
+                {members.map((monitor) => (
+                    <MonitorRow key={monitor.id} monitor={monitor} />
+                ))}
+            </ul>
+        </section>
+    );
+}
+
+function GroupActions({
+    group,
+    members,
+    isAdmin,
+}: {
+    group: MonitorGroup;
+    members: MonitorSummary[];
+    isAdmin: boolean;
+}) {
+    const pausedCount = members.filter((monitor) => monitor.paused).length;
+    const url = `/groups/${group.id}/pause`;
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label={t('monitors.group.actions', { name: group.name })}>
+                    <MoreHorizontal />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => router.visit(filterHref({ group: group.name }))}>
+                    <Filter /> {t('monitors.group.only')}
+                </DropdownMenuItem>
+                {isAdmin && (
+                    <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                            disabled={pausedCount === members.length}
+                            onSelect={() => router.visit(url, { method: 'post', preserveScroll: true })}
+                        >
+                            <Pause /> {t('monitors.group.pause')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            disabled={pausedCount === 0}
+                            onSelect={() => router.visit(url, { method: 'delete', preserveScroll: true })}
+                        >
+                            <Play /> {t('monitors.group.resume')}
+                        </DropdownMenuItem>
+                    </>
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
 
 function MonitorRow({ monitor }: { monitor: MonitorSummary }) {
     const status = displayStatus(monitor);
@@ -88,6 +269,9 @@ function MonitorRow({ monitor }: { monitor: MonitorSummary }) {
                             {monitor.name}
                         </Link>
                         <span className="sr-only">{statusLabel(status)}</span>
+                        {monitor.environment && (
+                            <EnvironmentLabel name={monitor.environment.name} className="min-w-10 shrink-[99]" />
+                        )}
                         {status === 'paused' && (
                             <span className="rounded-full border px-1.5 text-[11px] text-muted-foreground">
                                 {t('monitors.status.paused')}

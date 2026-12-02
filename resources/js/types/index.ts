@@ -27,6 +27,18 @@ export interface SharedProps {
 
 export type MonitorStatus = 'pending' | 'up' | 'down';
 
+/** A monitor's customer, project or product; a monitor sits in at most one. */
+export interface MonitorGroup {
+    id: string;
+    name: string;
+}
+
+/** Where a monitored service runs, such as Production; a monitor has at most one. */
+export interface MonitorEnvironment {
+    id: string;
+    name: string;
+}
+
 export type MonitorKind = 'http' | 'tcp' | 'ping' | 'dns' | 'certificate' | 'push';
 
 export interface Bucket {
@@ -56,6 +68,8 @@ export interface MonitorSummary {
     avg_response_ms: number | null;
     buckets: Bucket[];
     tags: import('@/types/tags').Tag[];
+    group: MonitorGroup | null;
+    environment: MonitorEnvironment | null;
 }
 
 export type DnsRecordType = 'A' | 'AAAA' | 'CNAME' | 'MX' | 'NS' | 'TXT';
@@ -79,6 +93,9 @@ export interface MonitorFormData {
     expected?: string | null;
     min_days_remaining?: number | '' | null;
     tags: import('@/types/tags').TagChoice[];
+    /** By name; a name nobody used before creates the group. */
+    group: string | null;
+    environment: string | null;
     alert_all_channels: boolean;
     notification_channel_ids: string[];
 }
@@ -145,6 +162,7 @@ export interface MonitorOption {
     id: string;
     name: string;
     kind: MonitorKind;
+    group: string | null;
 }
 
 export type OverallStatus = 'operational' | 'partial_outage' | 'major_outage' | 'maintenance' | 'unknown';
@@ -153,6 +171,7 @@ export interface PublicStatus {
     overall: OverallStatus;
     monitors: {
         name: string;
+        group: string | null;
         status: MonitorStatus;
         paused: boolean;
         maintenance: boolean;

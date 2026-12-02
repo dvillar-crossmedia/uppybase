@@ -1,5 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { KeyRound, ShieldCheck, Tags, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { FolderClosed, KeyRound, Layers, ShieldCheck, Tags, UserRound, Users, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -17,7 +17,9 @@ interface Props {
 const sections: { href: string; label: string; icon: LucideIcon; adminOnly: boolean }[] = [
     { href: '/settings/profile', label: t('settings.profile'), icon: UserRound, adminOnly: false },
     { href: '/settings/team', label: t('settings.team'), icon: Users, adminOnly: true },
+    { href: '/settings/groups', label: t('settings.groups'), icon: FolderClosed, adminOnly: true },
     { href: '/settings/tags', label: t('settings.tags'), icon: Tags, adminOnly: true },
+    { href: '/settings/environments', label: t('settings.environments'), icon: Layers, adminOnly: true },
     { href: '/settings/api-keys', label: t('settings.apiKeys'), icon: KeyRound, adminOnly: false },
     { href: '/settings/security', label: t('settings.security'), icon: ShieldCheck, adminOnly: false },
 ];
@@ -32,7 +34,7 @@ export function SettingsLayout({ title, description, action, children }: Props) 
 
             <aside>
                 <h2 className="px-3 text-xs font-medium tracking-wide text-subtle uppercase">{t('settings.title')}</h2>
-                <nav className="mt-2 flex gap-1 md:flex-col">
+                <nav className="mt-2 flex flex-wrap gap-1 md:flex-col">
                     {sections
                         .filter((section) => isAdmin || !section.adminOnly)
                         .map(({ href, label, icon: Icon }) => (

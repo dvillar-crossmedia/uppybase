@@ -2,6 +2,7 @@ import { Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import { Field } from '@/components/field';
+import { MonitorChecklist } from '@/components/monitor-checklist';
 import { Section } from '@/components/section';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -41,13 +42,6 @@ export function StatusPageForm({ page, monitors, appHost, submitLabel }: Props) 
         const follows = !page.id && data.slug === slugify(data.name);
 
         form.setData({ ...data, name, slug: follows ? slugify(name) : data.slug });
-    }
-
-    function toggle(id: string, checked: boolean) {
-        form.setData(
-            'monitor_ids',
-            checked ? [...data.monitor_ids, id] : data.monitor_ids.filter((existing) => existing !== id),
-        );
     }
 
     return (
@@ -103,22 +97,11 @@ export function StatusPageForm({ page, monitors, appHost, submitLabel }: Props) 
                 {monitors.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t('statusPages.form.noMonitors')}</p>
                 ) : (
-                    <ul className="grid gap-1">
-                        {monitors.map((monitor) => (
-                            <li key={monitor.id}>
-                                <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-accent">
-                                    <Checkbox
-                                        checked={data.monitor_ids.includes(monitor.id)}
-                                        onCheckedChange={(checked) => toggle(monitor.id, checked === true)}
-                                    />
-                                    <span className="text-sm font-medium">{monitor.name}</span>
-                                    <span className="font-mono text-xs text-subtle">
-                                        {t(`monitors.kind.${monitor.kind}`)}
-                                    </span>
-                                </label>
-                            </li>
-                        ))}
-                    </ul>
+                    <MonitorChecklist
+                        monitors={monitors}
+                        selected={data.monitor_ids}
+                        onChange={(ids) => form.setData('monitor_ids', ids)}
+                    />
                 )}
             </Section>
 

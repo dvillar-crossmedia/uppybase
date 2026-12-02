@@ -1,5 +1,7 @@
 pub mod alerts;
 pub mod engine;
+pub mod environments;
+pub mod groups;
 pub mod invitations;
 pub mod maintenance;
 pub mod monitors;

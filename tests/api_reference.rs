@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use app::models::{
-    ApiKey, CheckResult, DayOfWeek, Frequency, Incident, MaintenanceWindow, Monitor, NotificationChannel, Recurrence,
-    StatusPage, User,
+    ApiKey, CheckResult, DayOfWeek, Frequency, Incident, MaintenanceWindow, Monitor, MonitorEnvironment, MonitorGroup,
+    NotificationChannel, Recurrence, StatusPage, User,
 };
 use laravel::http::client;
 use laravel::model::create;
@@ -500,6 +500,21 @@ async fn responses_have_exactly_the_documented_fields(app: Application) -> larav
         .await
         .json();
     assert_matches(&document, "PushProbe", &shown["probe"]);
+    let group = MonitorGroup::factory().create().await?;
+    let environment = MonitorEnvironment::factory().create().await?;
+    let grouped = create!(Monitor::factory() {
+        group_id: Some(group.id),
+        environment_id: Some(environment.id),
+    })
+    .await?;
+    let shown = app
+        .get(format!("/api/v1/monitors/{}", grouped.id))
+        .token(&token)
+        .await
+        .json();
+    assert_matches(&document, "Monitor", &shown);
+    assert_matches(&document, "Group", &shown["group"]);
+    assert_matches(&document, "Environment", &shown["environment"]);
 
     let results = app
         .get(format!("/api/v1/monitors/{}/results", monitor.id))

@@ -70,42 +70,29 @@ export default function Show({ page, status }: Props) {
                 </p>
             </div>
 
-            <section className="mt-6 rounded-xl border bg-card">
-                {status.monitors.length === 0 ? (
+            {status.monitors.length === 0 ? (
+                <section className="mt-6 rounded-xl border bg-card">
                     <p className="px-5 py-10 text-center text-sm text-muted-foreground">{t('status.empty')}</p>
-                ) : (
-                    <ul className="divide-y">
-                        {status.monitors.map((monitor) => {
-                            const state = displayStatus(monitor);
-                            const uptime = formatUptime(monitor.uptime);
+                </section>
+            ) : (
+                groupRuns(status.monitors).map(({ group, monitors }, index) => {
+                    // A page without groups shows no heading at all...
+                    const heading = group ?? (index > 0 ? t('status.ungrouped') : null);
 
-                            return (
-                                <li key={monitor.name} className="px-5 py-4">
-                                    <div className="flex items-center gap-3">
-                                        <StatusDot status={state} />
-                                        <span className="truncate font-medium">{monitor.name}</span>
-                                        <span className={cn('ml-auto text-sm font-medium', tones[state])}>
-                                            {state === 'maintenance'
-                                                ? t('maintenance.public.monitor')
-                                                : t(`status.monitor.${state}`)}
-                                        </span>
-                                    </div>
-                                    <UptimeBar
-                                        buckets={monitor.buckets}
-                                        label={t('monitors.bar.label', { uptime })}
-                                        className="mt-3"
-                                    />
-                                    <div className="mt-2 flex justify-between font-mono text-xs text-subtle">
-                                        <span>{t('status.daysAgo', { count: monitor.buckets.length })}</span>
-                                        <span className="text-muted-foreground">{t('status.uptime', { uptime })}</span>
-                                        <span>{t('status.today')}</span>
-                                    </div>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
-            </section>
+                    return (
+                        <section key={group ?? ''} className="mt-6">
+                            {heading && (
+                                <h2 className="mb-2 px-1 text-sm font-medium text-muted-foreground">{heading}</h2>
+                            )}
+                            <ul className="divide-y rounded-xl border bg-card">
+                                {monitors.map((monitor) => (
+                                    <PublicMonitorRow key={monitor.name} monitor={monitor} />
+                                ))}
+                            </ul>
+                        </section>
+                    );
+                })
+            )}
 
             {status.maintenance.length > 0 && <ScheduledMaintenance windows={status.maintenance} />}
 
@@ -149,6 +136,48 @@ export default function Show({ page, status }: Props) {
                 <span className="font-semibold text-muted-foreground">uppybase</span>
             </footer>
         </div>
+    );
+}
+
+type PublicMonitor = PublicStatus['monitors'][number];
+
+/** Monitors in the order the server sent them, cut into runs that share a group. */
+function groupRuns(monitors: PublicMonitor[]): { group: string | null; monitors: PublicMonitor[] }[] {
+    const runs: { group: string | null; monitors: PublicMonitor[] }[] = [];
+
+    for (const monitor of monitors) {
+        const last = runs.at(-1);
+
+        if (last && last.group === monitor.group) {
+            last.monitors.push(monitor);
+        } else {
+            runs.push({ group: monitor.group, monitors: [monitor] });
+        }
+    }
+
+    return runs;
+}
+
+function PublicMonitorRow({ monitor }: { monitor: PublicMonitor }) {
+    const state = displayStatus(monitor);
+    const uptime = formatUptime(monitor.uptime);
+
+    return (
+        <li className="px-5 py-4">
+            <div className="flex items-center gap-3">
+                <StatusDot status={state} />
+                <span className="truncate font-medium">{monitor.name}</span>
+                <span className={cn('ml-auto text-sm font-medium', tones[state])}>
+                    {state === 'maintenance' ? t('maintenance.public.monitor') : t(`status.monitor.${state}`)}
+                </span>
+            </div>
+            <UptimeBar buckets={monitor.buckets} label={t('monitors.bar.label', { uptime })} className="mt-3" />
+            <div className="mt-2 flex justify-between font-mono text-xs text-subtle">
+                <span>{t('status.daysAgo', { count: monitor.buckets.length })}</span>
+                <span className="text-muted-foreground">{t('status.uptime', { uptime })}</span>
+                <span>{t('status.today')}</span>
+            </div>
+        </li>
     );
 }
 
