@@ -16,10 +16,19 @@ pub async fn alert_channels(event: Event<MonitorStatusChanged>) -> laravel::Resu
     };
 
     let alert = Alert::for_incident(&monitor, &incident)?;
-    let channels = NotificationChannel::query()
-        .filter(NotificationChannel::enabled.eq(true))
-        .get()
-        .await?;
+    let channels = if monitor.alert_all_channels {
+        NotificationChannel::query()
+            .filter(NotificationChannel::enabled.eq(true))
+            .get()
+            .await?
+    } else {
+        monitor
+            .notification_channels()
+            .query()
+            .filter(NotificationChannel::enabled.eq(true))
+            .get()
+            .await?
+    };
 
     for channel in channels {
         SendAlert {

@@ -2,7 +2,7 @@ use app::actions::alerts::Alert;
 use app::events::MonitorStatusChanged;
 use app::jobs::{CheckMonitor, SendAlert};
 use app::listeners::alert_channels;
-use app::models::{ChannelConfig, Incident, Monitor, MonitorStatus, NotificationChannel};
+use app::models::{ChannelConfig, Incident, Monitor, MonitorStatus, NotificationChannel, User};
 use laravel::http::client::{self, Request};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -94,6 +94,151 @@ async fn a_status_change_queues_an_alert_per_enabled_channel(app: Application) -
                 .is_some_and(|url| url.ends_with(&format!("/monitors/{}", monitor.id)))
     });
     queue.assert_not_pushed_where::<SendAlert>(|job| job.channel_id == disabled.id);
+
+    Ok(())
+}
+
+async fn announce_outage(app: &Application, monitor: &Monitor) -> laravel::Result<()> {
+    let incident = create!(Incident {
+        monitor,
+        started_at: laravel::now(),
+    })
+    .await?;
+
+    app.listener(
+        alert_channels,
+        MonitorStatusChanged {
+            monitor_id: monitor.id,
+            status: MonitorStatus::Down,
+            incident_id: incident.id,
+        },
+    )
+    .await
+}
+
+#[laravel::test]
+async fn a_new_monitor_alerts_every_channel_including_later_ones(app: Application) -> laravel::Result<()> {
+    let queue = queue::fake().only::<SendAlert>();
+    let user = User::factory().create().await?;
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .json(json!({
+            "name": "Router",
+            "kind": "ping",
+            "host": "10.0.0.1",
+            "interval_seconds": 60,
+            "timeout_seconds": 10,
+        }))
+        .await
+        .assert_redirect();
+
+    let monitor = Monitor::query().first_or_fail().await?;
+    assert!(monitor.alert_all_channels);
+
+    let first = NotificationChannel::factory().create().await?;
+    let second = NotificationChannel::factory().create().await?;
+    announce_outage(&app, &monitor).await?;
+
+    queue.assert_pushed_times::<SendAlert>(2);
+    queue.assert_pushed_where::<SendAlert>(|job| job.channel_id == first.id);
+    queue.assert_pushed_where::<SendAlert>(|job| job.channel_id == second.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_form_saves_which_channels_a_monitor_alerts(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let chosen = NotificationChannel::factory().create().await?;
+    NotificationChannel::factory().create().await?;
+    let monitor = Monitor::factory().create().await?;
+
+    app.put(format!("/monitors/{}", monitor.id))
+        .acting_as(&user)
+        .json(json!({
+            "name": "Router",
+            "kind": "ping",
+            "host": "10.0.0.1",
+            "interval_seconds": 60,
+            "timeout_seconds": 10,
+            "alert_all_channels": false,
+            "notification_channel_ids": [chosen.id, laravel::str::uuid7()],
+        }))
+        .await
+        .assert_redirect_to("/");
+
+    assert!(!Monitor::find_or_fail(monitor.id).await?.alert_all_channels);
+
+    app.get(format!("/monitors/{}/edit", monitor.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("monitor.alert_all_channels", false)
+        .equals("monitor.notification_channel_ids", json!([chosen.id]))
+        .has_count("channels", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_selected_enabled_channels_are_alerted(app: Application) -> laravel::Result<()> {
+    let queue = queue::fake().only::<SendAlert>();
+    let selected = NotificationChannel::factory().create().await?;
+    let selected_but_disabled = NotificationChannel::factory().disabled().create().await?;
+    let other = NotificationChannel::factory().create().await?;
+    let monitor = create!(Monitor::factory() { alert_all_channels: false }).await?;
+    monitor
+        .notification_channels()
+        .attach([&selected, &selected_but_disabled])
+        .await?;
+
+    announce_outage(&app, &monitor).await?;
+
+    queue.assert_pushed_times::<SendAlert>(1);
+    queue.assert_pushed_where::<SendAlert>(|job| job.channel_id == selected.id);
+    queue.assert_not_pushed_where::<SendAlert>(|job| job.channel_id == other.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_monitor_with_no_selected_channels_alerts_nobody(app: Application) -> laravel::Result<()> {
+    let queue = queue::fake().only::<SendAlert>();
+    NotificationChannel::factory().create().await?;
+    let monitor = create!(Monitor::factory() { alert_all_channels: false }).await?;
+
+    announce_outage(&app, &monitor).await?;
+
+    queue.assert_nothing_pushed();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_a_selected_channel_leaves_the_monitor_alerting_the_rest(app: Application) -> laravel::Result<()> {
+    let queue = queue::fake().only::<SendAlert>();
+    let user = User::factory().create().await?;
+    let kept = NotificationChannel::factory().create().await?;
+    let deleted = NotificationChannel::factory().create().await?;
+    let monitor = create!(Monitor::factory() { alert_all_channels: false }).await?;
+    monitor.notification_channels().attach([&kept, &deleted]).await?;
+
+    app.delete(format!("/notifications/{}", deleted.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+
+    app.get(format!("/monitors/{}/edit", monitor.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("monitor.notification_channel_ids", json!([kept.id]));
+
+    announce_outage(&app, &monitor).await?;
+
+    queue.assert_pushed_times::<SendAlert>(1);
+    queue.assert_pushed_where::<SendAlert>(|job| job.channel_id == kept.id);
 
     Ok(())
 }

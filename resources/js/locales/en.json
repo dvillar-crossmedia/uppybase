@@ -175,6 +175,35 @@
             },
             "min": "Min: {duration}",
             "max": "Max: {duration}"
+        },
+        "tags": {
+            "label": "Tags",
+            "hint": "Press Enter to add a tag. Click a tag's dot to change its color; every monitor with that tag shares it.",
+            "placeholder": "Add a tag…",
+            "remove": "Remove {name}",
+            "recolor": "Change the color of {name}, now {color}",
+            "filter": "Filter by tag",
+            "all": "All",
+            "color": {
+                "slate": "slate",
+                "blue": "blue",
+                "cyan": "cyan",
+                "indigo": "indigo",
+                "pink": "pink",
+                "orange": "orange"
+            }
+        },
+        "alerts": {
+            "title": "Alerts",
+            "description": "Which notification channels hear when this monitor goes down or comes back up.",
+            "scope": "Channels to alert",
+            "all": "All channels",
+            "selected": "Selected channels",
+            "allHint": "Every enabled channel, including ones added later.",
+            "none": "No enabled channel is selected, so this monitor alerts nobody.",
+            "disabled": "Disabled",
+            "noChannels": "There are no notification channels yet.",
+            "createChannel": "Add a channel"
         }
     },
     "palette": {

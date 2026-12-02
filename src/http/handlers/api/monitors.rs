@@ -5,8 +5,9 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::actions::monitors::{self as monitor_actions, MonitorSettings};
+use crate::actions::tags::TagChoice;
 use crate::http::handlers::heartbeats;
-use crate::models::{Monitor, MonitorStatus, Probe};
+use crate::models::{Monitor, MonitorStatus, NotificationChannel, Probe, Tag};
 
 #[derive(Serialize)]
 pub struct MonitorResource {
@@ -22,12 +23,20 @@ pub struct MonitorResource {
     status_changed_at: Option<Timestamp>,
     /// Where a push monitor's service reports in; absent for every other kind.
     push_url: Option<String>,
+    tags: Vec<Tag>,
+    /// When false, only `notification_channel_ids` are alerted, and an empty list alerts nobody.
+    alert_all_channels: bool,
+    notification_channel_ids: Vec<Uuid>,
     created_at: Timestamp,
     updated_at: Timestamp,
 }
 
 impl MonitorResource {
-    pub fn new(monitor: Monitor) -> laravel::Result<Self> {
+    pub async fn new(mut monitor: Monitor) -> laravel::Result<Self> {
+        monitor
+            .load_missing((Monitor::tags, Monitor::notification_channels))
+            .await?;
+
         let push_url = match &monitor.push_token {
             Some(token) if monitor.probe == Probe::Push => Some(route!(heartbeats::store, token)?),
             _ => None,
@@ -45,6 +54,9 @@ impl MonitorResource {
             last_checked_at: monitor.last_checked_at,
             status_changed_at: monitor.status_changed_at,
             push_url,
+            tags: Tag::sorted(&monitor.tags),
+            alert_all_channels: monitor.alert_all_channels,
+            notification_channel_ids: monitor.notification_channels.iter().map(|channel| channel.id).collect(),
             created_at: monitor.created_at,
             updated_at: monitor.updated_at,
         })
@@ -60,41 +72,48 @@ pub struct MonitorInput {
     interval_seconds: Option<i32>,
     timeout_seconds: Option<i32>,
     retries: Option<i32>,
+    /// Omitted keeps the monitor's tags; a list replaces them.
+    #[validate(max_items(20))]
+    tags: Option<Vec<TagChoice>>,
+    alert_all_channels: Option<bool>,
+    #[validate(max_items(100), each(exists(NotificationChannel::id)))]
+    notification_channel_ids: Option<Vec<Uuid>>,
 }
 
 pub async fn index() -> laravel::Result<Json<Vec<MonitorResource>>> {
     let monitors = Monitor::query()
+        .with((Monitor::tags, Monitor::notification_channels))
         .order_by(Monitor::name.asc())
         .order_by(Monitor::id.asc())
         .get()
         .await?;
 
-    Ok(Json(
-        monitors
-            .into_iter()
-            .map(MonitorResource::new)
-            .collect::<laravel::Result<_>>()?,
-    ))
+    let mut resources = Vec::with_capacity(monitors.len());
+    for monitor in monitors {
+        resources.push(MonitorResource::new(monitor).await?);
+    }
+
+    Ok(Json(resources))
 }
 
 pub async fn store(Valid(input): Valid<MonitorInput>) -> laravel::Result<(StatusCode, Json<MonitorResource>)> {
     let monitor = monitor_actions::create(input.settings()?).await?;
 
-    Ok((StatusCode::CREATED, Json(MonitorResource::new(monitor)?)))
+    Ok((StatusCode::CREATED, Json(MonitorResource::new(monitor).await?)))
 }
 
 pub async fn show(monitor: Monitor) -> laravel::Result<Json<MonitorResource>> {
-    Ok(Json(MonitorResource::new(monitor)?))
+    Ok(Json(MonitorResource::new(monitor).await?))
 }
 
 pub async fn update(monitor: Monitor, Valid(input): Valid<MonitorInput>) -> laravel::Result<Json<MonitorResource>> {
     let monitor = monitor_actions::update(monitor, input.settings()?).await?;
 
-    Ok(Json(MonitorResource::new(monitor)?))
+    Ok(Json(MonitorResource::new(monitor).await?))
 }
 
 pub async fn destroy(monitor: Monitor) -> laravel::Result<StatusCode> {
-    monitor.delete().await?;
+    monitor_actions::delete(monitor).await?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -107,6 +126,9 @@ impl MonitorInput {
             interval_seconds: self.interval_seconds.unwrap_or(60),
             timeout_seconds: self.timeout_seconds.unwrap_or(10),
             retries: self.retries.unwrap_or(0),
+            tags: self.tags,
+            alert_all_channels: self.alert_all_channels,
+            notification_channel_ids: self.notification_channel_ids,
         };
 
         if let Some(problem) = settings.problem() {

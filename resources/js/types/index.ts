@@ -50,6 +50,7 @@ export interface MonitorSummary {
     uptime: number | null;
     avg_response_ms: number | null;
     buckets: Bucket[];
+    tags: import('@/types/tags').Tag[];
 }
 
 export type DnsRecordType = 'A' | 'AAAA' | 'CNAME' | 'MX' | 'NS' | 'TXT';
@@ -72,6 +73,9 @@ export interface MonitorFormData {
     record_type?: DnsRecordType | null;
     expected?: string | null;
     min_days_remaining?: number | '' | null;
+    tags: import('@/types/tags').TagChoice[];
+    alert_all_channels: boolean;
+    notification_channel_ids: string[];
 }
 
 export type Range = '24h' | '7d' | '30d';
