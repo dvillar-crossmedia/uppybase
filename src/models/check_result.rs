@@ -11,6 +11,8 @@ pub struct CheckResult {
     pub up: bool,
     pub response_time_ms: Option<i32>,
     pub message: Option<String>,
+    /// What a failed HTTP check got back: the status line and the start of the body.
+    pub response: Option<String>,
     pub checked_at: Timestamp,
 
     #[belongs_to]

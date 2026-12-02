@@ -20,6 +20,7 @@ pub struct MonitorResource {
     retries: i32,
     retry_interval_seconds: Option<i32>,
     reminder_minutes: Option<i32>,
+    inverted: bool,
     paused: bool,
     status: MonitorStatus,
     last_checked_at: Option<Timestamp>,
@@ -61,6 +62,7 @@ impl MonitorResource {
             retries: monitor.retries,
             retry_interval_seconds: monitor.retry_interval_seconds,
             reminder_minutes: monitor.reminder_minutes,
+            inverted: monitor.inverted,
             paused: monitor.paused,
             status: monitor.status,
             last_checked_at: monitor.last_checked_at,
@@ -88,6 +90,7 @@ pub struct MonitorInput {
     retries: Option<i32>,
     retry_interval_seconds: Option<i32>,
     reminder_minutes: Option<i32>,
+    inverted: Option<bool>,
     /// Omitted keeps the monitor's tags; a list replaces them.
     #[validate(max_items(20))]
     tags: Option<Vec<TagChoice>>,
@@ -162,6 +165,7 @@ impl MonitorInput {
             retries: self.retries.unwrap_or(0),
             retry_interval_seconds: self.retry_interval_seconds,
             reminder_minutes: self.reminder_minutes,
+            inverted: self.inverted.unwrap_or(false),
             tags: self.tags,
             group: self.group.present().cloned(),
             environment: self.environment.present().cloned(),

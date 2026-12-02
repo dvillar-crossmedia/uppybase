@@ -16,8 +16,8 @@ use crate::http::handlers::heartbeats;
 use crate::http::toast;
 use crate::models::{
     CheckResult, DisplayStatus, DnsRecordType, HttpAuth, HttpHeader, HttpMethod, HttpProbe, JsonAssertion,
-    MaintenanceWindow, Monitor, MonitorEnvironment, MonitorGroup, MonitorStatus, NotificationChannel, Occurrence,
-    Probe, ProbeKind, StatusRange, Tag,
+    JsonOperator, MaintenanceWindow, Monitor, MonitorEnvironment, MonitorGroup, MonitorStatus, NotificationChannel,
+    Occurrence, Probe, ProbeKind, StatusRange, Tag,
 };
 
 const BUCKET_SECONDS: i64 = 30 * 60;
@@ -248,12 +248,18 @@ pub struct MonitorForm {
     /// Codes and ranges separated by commas, such as `200-299, 401`.
     #[validate(max_length(255))]
     accepted_statuses: Option<String>,
+    ignore_tls_errors: Option<bool>,
+    #[validate(between(0, 20))]
+    max_redirects: Option<u8>,
     #[validate(max_length(255))]
     keyword: Option<String>,
-    #[validate(max_length(255), required_with(json_equals))]
+    keyword_absent: Option<bool>,
+    #[validate(max_length(255), required_with(json_value))]
     json_path: Option<String>,
+    json_operator: Option<JsonOperator>,
     #[validate(max_length(255), required_with(json_path))]
-    json_equals: Option<String>,
+    json_value: Option<String>,
+    inverted: Option<bool>,
     #[validate(max_length(255))]
     host: Option<String>,
     #[validate(between(1, 65535))]
@@ -303,6 +309,7 @@ pub async fn create() -> laravel::Result<Page> {
                 "retries": 0,
                 "retry_interval_seconds": null,
                 "reminder_minutes": null,
+                "inverted": false,
                 "tags": [],
                 "group": null,
                 "environment": null,
@@ -391,12 +398,11 @@ impl MonitorForm {
                     .filter(|_| !matches!(self.method, None | Some(HttpMethod::Get | HttpMethod::Head))),
                 auth: self.auth()?,
                 accepted_statuses: self.status_ranges()?,
+                ignore_tls_errors: self.ignore_tls_errors.unwrap_or(false),
+                max_redirects: self.max_redirects,
                 keyword: self.keyword.clone(),
-                json: self
-                    .json_path
-                    .clone()
-                    .zip(self.json_equals.clone())
-                    .map(|(path, equals)| JsonAssertion { path, equals }),
+                keyword_absent: self.keyword.is_some() && self.keyword_absent.unwrap_or(false),
+                json: self.json_assertion()?,
             }),
             ProbeKind::Tcp => {
                 let Some(port) = self.port else {
@@ -431,6 +437,19 @@ impl MonitorForm {
         };
 
         Ok(probe)
+    }
+
+    fn json_assertion(&self) -> laravel::Result<Option<JsonAssertion>> {
+        let Some((path, value)) = self.json_path.clone().zip(self.json_value.clone()) else {
+            return Ok(None);
+        };
+        let operator = self.json_operator.unwrap_or_default();
+
+        if operator.compares_numbers() && value.trim().parse::<f64>().is_err() {
+            invalid!(json_value => "Enter a number to compare against.");
+        }
+
+        Ok(Some(JsonAssertion { path, operator, value }))
     }
 
     fn http_headers(&self) -> Vec<HttpHeader> {
@@ -511,6 +530,8 @@ impl MonitorForm {
             retries: self.retries,
             retry_interval_seconds: self.retry_interval_seconds,
             reminder_minutes: self.reminder_minutes,
+            // The form hides the choice for a push monitor, which has no check to turn around...
+            inverted: self.kind != ProbeKind::Push && self.inverted.unwrap_or(false),
             tags: self.tags.clone(),
             group: self.group.present().cloned(),
             environment: self.environment.present().cloned(),
@@ -530,6 +551,7 @@ fn form_values(monitor: &Monitor) -> Value {
         "retries": monitor.retries,
         "retry_interval_seconds": monitor.retry_interval_seconds,
         "reminder_minutes": monitor.reminder_minutes,
+        "inverted": monitor.inverted,
         "tags": Tag::sorted(&monitor.tags),
         "group": monitor.group.as_ref().map(|group| &group.name),
         "environment": monitor.environment.as_ref().map(|environment| &environment.name),
@@ -563,9 +585,13 @@ fn form_values(monitor: &Monitor) -> Value {
                 "auth_password": auth_password,
                 "auth_token": auth_token,
                 "accepted_statuses": accepted_statuses.join(", "),
+                "ignore_tls_errors": http.ignore_tls_errors,
+                "max_redirects": http.max_redirects,
                 "keyword": http.keyword,
+                "keyword_absent": http.keyword_absent,
                 "json_path": http.json.as_ref().map(|assertion| &assertion.path),
-                "json_equals": http.json.as_ref().map(|assertion| &assertion.equals),
+                "json_operator": http.json.as_ref().map(|assertion| assertion.operator),
+                "json_value": http.json.as_ref().map(|assertion| &assertion.value),
             })
         }
         Probe::Tcp { host, port } => json!({ "host": host, "port": port }),

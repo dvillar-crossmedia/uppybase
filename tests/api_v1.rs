@@ -405,6 +405,12 @@ async fn probe_secrets_are_never_returned_and_survive_an_update_that_omits_them(
         json!({ "type": "http", "url": "https://example.com", "headers": [{ "name": "X-New" }] }),
         json!({ "type": "http", "url": "https://example.com", "auth": { "type": "basic", "username": "" } }),
         json!({ "type": "http", "url": "https://example.com", "accepted_statuses": ["99"] }),
+        json!({ "type": "http", "url": "https://example.com", "max_redirects": 21 }),
+        json!({
+            "type": "http",
+            "url": "https://example.com",
+            "json": { "path": "queue.depth", "operator": "less_than", "value": "few" },
+        }),
     ] {
         app.post("/api/v1/monitors")
             .token(&token)
@@ -412,6 +418,61 @@ async fn probe_secrets_are_never_returned_and_survive_an_update_that_omits_them(
             .await
             .assert_unprocessable();
     }
+
+    app.post("/api/v1/monitors")
+        .token(&token)
+        .json(json!({ "name": "Heartbeat", "probe": { "type": "push" }, "inverted": true }))
+        .await
+        .assert_unprocessable();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn connection_options_assertions_and_inverted_mode_round_trip(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token_for(&user).await?;
+
+    app.post("/api/v1/monitors")
+        .token(&token)
+        .json(json!({
+            "name": "Old domain",
+            "probe": {
+                "type": "http",
+                "url": "https://old.example.com",
+                "ignore_tls_errors": true,
+                "max_redirects": 0,
+                "keyword": "error",
+                "keyword_absent": true,
+                "json": { "path": "queue.depth", "operator": "less_than", "value": "100" },
+            },
+            "inverted": true,
+        }))
+        .await
+        .assert_created()
+        .assert_json_path("inverted", true)
+        .assert_json_path("probe.ignore_tls_errors", true)
+        .assert_json_path("probe.max_redirects", 0)
+        .assert_json_path("probe.keyword_absent", true)
+        .assert_json_path("probe.json.operator", "less_than")
+        .assert_json_path("probe.json.value", "100");
+
+    app.post("/api/v1/monitors")
+        .token(&token)
+        .json(json!({
+            "name": "Defaults",
+            "probe": {
+                "type": "http",
+                "url": "https://example.com",
+                "json": { "path": "status", "value": "ok" },
+            },
+        }))
+        .await
+        .assert_created()
+        .assert_json_path("inverted", false)
+        .assert_json_path("probe.ignore_tls_errors", false)
+        .assert_json_path("probe.max_redirects", json!(null))
+        .assert_json_path("probe.json.operator", "equals");
 
     Ok(())
 }

@@ -28,6 +28,9 @@ pub struct Monitor {
     pub retry_interval_seconds: Option<i32>,
     /// How often the alert is repeated while the monitor stays down; `None` alerts once.
     pub reminder_minutes: Option<i32>,
+    /// Expects the target to be unreachable: a check that fails counts as up.
+    #[default]
+    pub inverted: bool,
     #[default]
     pub paused: bool,
     #[default]
@@ -237,8 +240,17 @@ pub struct HttpProbe {
     /// The status codes that count as up. Empty accepts any 2xx.
     #[serde(default)]
     pub accepted_statuses: Vec<StatusRange>,
+    /// Skips certificate verification, for endpoints with a self-signed or internal certificate.
+    #[serde(default)]
+    pub ignore_tls_errors: bool,
+    /// How many redirects are followed. `None` follows up to ten and zero follows none.
+    #[serde(default)]
+    pub max_redirects: Option<u8>,
     #[serde(default)]
     pub keyword: Option<String>,
+    /// Turns the keyword check around: the response must not contain it.
+    #[serde(default)]
+    pub keyword_absent: bool,
     #[serde(default)]
     pub json: Option<JsonAssertion>,
 }
@@ -332,7 +344,56 @@ impl From<StatusRange> for String {
 pub struct JsonAssertion {
     /// Dot-separated path into the response body, such as `services.database.status`.
     pub path: String,
-    pub equals: String,
+    #[serde(default)]
+    pub operator: JsonOperator,
+    pub value: String,
+}
+
+impl JsonAssertion {
+    /// Whether the value found at the path passes, or why it cannot be compared.
+    pub fn holds(&self, found: &str) -> Result<bool, String> {
+        let number = |text: &str| {
+            text.trim()
+                .parse::<f64>()
+                .map_err(|_| format!("\"{text}\" is not a number"))
+        };
+
+        Ok(match self.operator {
+            JsonOperator::Equals => found == self.value,
+            JsonOperator::NotEquals => found != self.value,
+            JsonOperator::Contains => found.contains(&self.value),
+            JsonOperator::GreaterThan => number(found)? > number(&self.value)?,
+            JsonOperator::LessThan => number(found)? < number(&self.value)?,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum JsonOperator {
+    #[default]
+    Equals,
+    NotEquals,
+    Contains,
+    GreaterThan,
+    LessThan,
+}
+
+impl JsonOperator {
+    pub fn compares_numbers(self) -> bool {
+        matches!(self, JsonOperator::GreaterThan | JsonOperator::LessThan)
+    }
+
+    /// How the operator reads in a failure message, between the path and the value.
+    pub fn phrase(self) -> &'static str {
+        match self {
+            JsonOperator::Equals => "to equal",
+            JsonOperator::NotEquals => "not to equal",
+            JsonOperator::Contains => "to contain",
+            JsonOperator::GreaterThan => "to be greater than",
+            JsonOperator::LessThan => "to be less than",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

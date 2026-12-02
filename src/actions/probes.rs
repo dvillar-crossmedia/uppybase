@@ -4,7 +4,8 @@ use std::time::Instant;
 use hickory_resolver::Resolver;
 use hickory_resolver::proto::rr::RecordType;
 use laravel::http::Method;
-use laravel::http::client::PendingRequest;
+use laravel::http::client::reqwest::redirect::Policy;
+use laravel::http::client::{PendingRequest, Response};
 use laravel::task;
 use laravel::time::Span;
 use rustls::pki_types::ServerName;
@@ -15,10 +16,14 @@ use tokio_rustls::TlsConnector;
 
 use crate::models::{DnsRecordType, HttpAuth, HttpMethod, HttpProbe, Probe};
 
+const SAVED_BODY_CHARS: usize = 4000;
+
 pub struct Outcome {
     pub up: bool,
     pub response_time_ms: Option<i32>,
     pub message: Option<String>,
+    /// What a failed HTTP check got back, kept so the failure can be read afterwards.
+    pub response: Option<String>,
 }
 
 impl Outcome {
@@ -27,6 +32,7 @@ impl Outcome {
             up: true,
             response_time_ms,
             message,
+            response: None,
         }
     }
 
@@ -35,11 +41,38 @@ impl Outcome {
             up: false,
             response_time_ms: None,
             message: Some(message.into()),
+            response: None,
+        }
+    }
+
+    /// The outcome for a monitor that expects its target to be unreachable.
+    pub fn inverted(self) -> Self {
+        if !self.up {
+            return Self::up(None, self.message);
+        }
+
+        Self::down(match self.message {
+            Some(message) => format!("Expected the check to fail, but it passed: {message}"),
+            None => "Expected the check to fail, but it passed".into(),
+        })
+    }
+}
+
+struct Failure {
+    message: String,
+    response: Option<String>,
+}
+
+impl<T: Into<String>> From<T> for Failure {
+    fn from(message: T) -> Self {
+        Self {
+            message: message.into(),
+            response: None,
         }
     }
 }
 
-type Verdict = Result<Option<String>, String>;
+type Verdict = Result<Option<String>, Failure>;
 
 pub async fn run(probe: &Probe, timeout: Span) -> Outcome {
     let started = Instant::now();
@@ -51,7 +84,10 @@ pub async fn run(probe: &Probe, timeout: Span) -> Outcome {
 
     match verdict {
         Ok(message) => Outcome::up(i32::try_from(started.elapsed().as_millis()).ok(), message),
-        Err(message) => Outcome::down(message),
+        Err(failure) => Outcome {
+            response: failure.response,
+            ..Outcome::down(failure.message)
+        },
     }
 }
 
@@ -76,30 +112,56 @@ async fn attempt(probe: &Probe) -> Verdict {
 
 async fn http(probe: &HttpProbe) -> Verdict {
     let response = request(probe).await.map_err(|error| error.to_string())?;
+
+    match assert(probe, &response) {
+        Ok(()) => Ok(Some(response.status().to_string())),
+        Err(message) => Err(Failure {
+            message,
+            response: Some(snapshot(&response)),
+        }),
+    }
+}
+
+fn assert(probe: &HttpProbe, response: &Response) -> Result<(), String> {
     let status = response.status();
 
     if !probe.accepts(status.as_u16()) {
         return Err(format!("Unexpected status {status}"));
     }
 
-    if let Some(keyword) = &probe.keyword
-        && !response.text().contains(keyword.as_str())
-    {
-        return Err(format!("Keyword \"{keyword}\" not found"));
+    if let Some(keyword) = &probe.keyword {
+        match (response.text().contains(keyword.as_str()), probe.keyword_absent) {
+            (false, false) => return Err(format!("Keyword \"{keyword}\" not found")),
+            (true, true) => return Err(format!("Keyword \"{keyword}\" found")),
+            _ => {}
+        }
     }
 
     if let Some(assertion) = &probe.json {
         let found = json_value(&response.text(), &assertion.path)?;
 
-        if found != assertion.equals {
+        if !assertion.holds(&found)? {
             return Err(format!(
-                "Expected \"{}\" at \"{}\", found \"{found}\"",
-                assertion.equals, assertion.path
+                "Expected \"{}\" {} \"{}\", found \"{found}\"",
+                assertion.path,
+                assertion.operator.phrase(),
+                assertion.value
             ));
         }
     }
 
-    Ok(Some(status.to_string()))
+    Ok(())
+}
+
+fn snapshot(response: &Response) -> String {
+    let body = response.text();
+    let mut saved: String = body.chars().take(SAVED_BODY_CHARS).collect();
+
+    if saved.len() < body.len() {
+        saved.push('…');
+    }
+
+    format!("HTTP {}\n\n{saved}", response.status()).trim_end().to_string()
 }
 
 fn request(probe: &HttpProbe) -> PendingRequest {
@@ -128,6 +190,20 @@ fn request(probe: &HttpProbe) -> PendingRequest {
 
     for header in &probe.headers {
         request = request.header(&header.name, header.value.as_deref().unwrap_or_default());
+    }
+
+    // A transport of its own costs a connection pool per check, so only probes that ask for one get it...
+    if probe.ignore_tls_errors || probe.max_redirects.is_some() {
+        let (ignore_tls_errors, max_redirects) = (probe.ignore_tls_errors, probe.max_redirects);
+
+        request = request.configure_transport(move |transport| {
+            let transport = transport.danger_accept_invalid_certs(ignore_tls_errors);
+
+            match max_redirects {
+                Some(limit) => transport.redirect(Policy::limited(limit.into())),
+                None => transport,
+            }
+        });
     }
 
     request
@@ -194,7 +270,7 @@ async fn dns(hostname: &str, record_type: DnsRecordType, expected: Option<&str>)
         .collect();
 
     if records.is_empty() {
-        return Err(format!("No {record_type} records found"));
+        return Err(format!("No {record_type} records found").into());
     }
 
     let found = records.join(", ");
@@ -202,7 +278,7 @@ async fn dns(hostname: &str, record_type: DnsRecordType, expected: Option<&str>)
     if let Some(expected) = expected
         && !records.iter().any(|record| record == expected.trim_end_matches('.'))
     {
-        return Err(format!("Expected {expected}, found {found}"));
+        return Err(format!("Expected {expected}, found {found}").into());
     }
 
     Ok(Some(found))
@@ -213,7 +289,7 @@ async fn certificate(host: &str, port: u16, min_days_remaining: i64) -> Verdict 
     let days_remaining = (expires_at - laravel::now().timestamp().as_second()) / 86_400;
 
     if days_remaining < min_days_remaining {
-        return Err(format!("Certificate expires in {days_remaining} days"));
+        return Err(format!("Certificate expires in {days_remaining} days").into());
     }
 
     Ok(Some(format!("Certificate valid for {days_remaining} days")))

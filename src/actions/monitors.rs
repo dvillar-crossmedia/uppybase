@@ -20,6 +20,7 @@ pub struct MonitorSettings {
     pub retries: i32,
     pub retry_interval_seconds: Option<i32>,
     pub reminder_minutes: Option<i32>,
+    pub inverted: bool,
     /// `None` leaves the monitor's tags as they are.
     pub tags: Option<Vec<TagChoice>>,
     /// The group by name. `None` keeps the current one and `Some(None)` takes the monitor out of its group.
@@ -59,6 +60,10 @@ impl MonitorSettings {
             .is_some_and(|minutes| !(1..=10_080).contains(&minutes))
         {
             return Some("The reminder must be between 1 and 10080 minutes.");
+        }
+
+        if self.inverted && self.probe == Probe::Push {
+            return Some("A push monitor cannot be inverted.");
         }
 
         match &self.probe {
@@ -120,6 +125,18 @@ fn http_problem(http: &HttpProbe) -> Option<&'static str> {
         return Some("The probe takes at most 10 accepted statuses.");
     }
 
+    if http.max_redirects.is_some_and(|limit| limit > 20) {
+        return Some("The probe follows at most 20 redirects.");
+    }
+
+    if http
+        .json
+        .as_ref()
+        .is_some_and(|json| json.operator.compares_numbers() && json.value.trim().parse::<f64>().is_err())
+    {
+        return Some("The probe json value must be a number for this operator.");
+    }
+
     match &http.auth {
         Some(HttpAuth::Basic { username, .. }) if username.is_empty() => Some("The probe auth needs a username."),
         Some(HttpAuth::Bearer { token }) if token.as_ref().is_none_or(|token| token.is_empty()) => {
@@ -143,6 +160,7 @@ pub async fn create(settings: MonitorSettings) -> laravel::Result<Monitor> {
         retries: settings.retries,
         retry_interval_seconds: settings.retry_interval_seconds,
         reminder_minutes: settings.reminder_minutes,
+        inverted: settings.inverted,
         push_token,
         next_check_at,
         alert_all_channels: settings.alert_all_channels.unwrap_or(true),
@@ -179,6 +197,7 @@ pub async fn update(mut monitor: Monitor, settings: MonitorSettings) -> laravel:
         retries: settings.retries,
         retry_interval_seconds: settings.retry_interval_seconds,
         reminder_minutes: settings.reminder_minutes,
+        inverted: settings.inverted,
         push_token,
         next_check_at,
         alert_all_channels: settings.alert_all_channels.unwrap_or(monitor.alert_all_channels),
@@ -255,6 +274,7 @@ pub async fn record(mut monitor: Monitor, outcome: Outcome) -> laravel::Result<M
             up: outcome.up,
             response_time_ms: outcome.response_time_ms,
             message: outcome.message.clone(),
+            response: outcome.response.clone(),
             checked_at: now.clone(),
         })
         .await?;

@@ -11,6 +11,7 @@ import { Segmented } from '@/components/segmented';
 import { TagInput } from '@/components/tag-input';
 import { TextAreaField } from '@/components/text-area-field';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { keepErrorsInView } from '@/lib/form';
@@ -22,6 +23,7 @@ import type {
     HttpAuthType,
     HttpHeader,
     HttpMethod,
+    JsonOperator,
     MonitorEnvironment,
     MonitorFormData,
     MonitorGroup,
@@ -41,6 +43,8 @@ const kinds: { value: MonitorKind; icon: LucideIcon }[] = [
 const methods = (['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).map((value) => ({ value, label: value }));
 
 type AuthChoice = HttpAuthType | 'none';
+
+const jsonOperators = ['equals', 'not_equals', 'contains', 'greater_than', 'less_than'] as const;
 
 const recordTypes = (['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT'] as const).map((value) => ({ value, label: value }));
 
@@ -67,8 +71,12 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
         retry_interval_seconds: '',
         reminder_minutes: '',
         keyword: '',
+        max_redirects: '',
+        ignore_tls_errors: false,
+        keyword_absent: false,
         json_path: '',
-        json_equals: '',
+        json_operator: 'equals',
+        json_value: '',
         host: '',
         port: '',
         record_type: 'A',
@@ -385,6 +393,24 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
                             autoComplete="off"
                         />
                     )}
+
+                    <div className="sm:max-w-[calc(50%-0.5rem)]">
+                        <Field
+                            {...number('max_redirects')}
+                            label={t('monitors.form.maxRedirects')}
+                            hint={t('monitors.form.maxRedirectsHint')}
+                            min={0}
+                            max={20}
+                            placeholder="10"
+                        />
+                    </div>
+                    <Toggle
+                        id="ignore_tls_errors"
+                        label={t('monitors.form.ignoreTlsErrors')}
+                        hint={t('monitors.form.ignoreTlsErrorsHint')}
+                        checked={data.ignore_tls_errors === true}
+                        onChange={(checked) => form.setData('ignore_tls_errors', checked)}
+                    />
                 </Section>
             )}
 
@@ -398,20 +424,45 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
                             placeholder="200-299"
                             className="font-mono"
                         />
-                        <Field
-                            {...text('keyword')}
-                            label={t('monitors.form.keyword')}
-                            hint={t('monitors.form.keywordHint')}
-                        />
+                        <div className="grid content-start gap-3">
+                            <Field
+                                {...text('keyword')}
+                                label={t('monitors.form.keyword')}
+                                hint={t('monitors.form.keywordHint')}
+                            />
+                            <Toggle
+                                id="keyword_absent"
+                                label={t('monitors.form.keywordAbsent')}
+                                checked={data.keyword_absent === true}
+                                onChange={(checked) => form.setData('keyword_absent', checked)}
+                            />
+                        </div>
                     </div>
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="sm:max-w-[calc(50%-0.5rem)]">
                         <Field
                             {...text('json_path')}
                             label={t('monitors.form.jsonPath')}
                             hint={t('monitors.form.jsonPathHint')}
                             className="font-mono"
                         />
-                        <Field {...text('json_equals')} label={t('monitors.form.jsonEquals')} className="font-mono" />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>{t('monitors.form.jsonOperator')}</Label>
+                        <div>
+                            <Segmented<JsonOperator>
+                                label={t('monitors.form.jsonOperator')}
+                                value={data.json_operator}
+                                options={jsonOperators.map((value) => ({
+                                    value,
+                                    label: t(`monitors.form.jsonOperators.${value}`),
+                                }))}
+                                onChange={(value) => form.setData('json_operator', value)}
+                            />
+                        </div>
+                        {errors.json_operator && <p className="text-sm text-destructive">{errors.json_operator}</p>}
+                    </div>
+                    <div className="sm:max-w-[calc(50%-0.5rem)]">
+                        <Field {...text('json_value')} label={t('monitors.form.jsonValue')} className="font-mono" />
                     </div>
                 </Section>
             )}
@@ -450,6 +501,15 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
                             />
                         </Suffixed>
                     </div>
+                )}
+                {!isPush && (
+                    <Toggle
+                        id="inverted"
+                        label={t('monitors.form.inverted')}
+                        hint={t('monitors.form.invertedHint')}
+                        checked={data.inverted === true}
+                        onChange={(checked) => form.setData('inverted', checked)}
+                    />
                 )}
             </Section>
 
@@ -491,6 +551,37 @@ function Suffixed({ suffix, children }: { suffix: string; children: ReactNode })
         <div className="relative">
             {children}
             <span className="pointer-events-none absolute top-[2.05rem] right-3 text-sm text-subtle">{suffix}</span>
+        </div>
+    );
+}
+
+function Toggle({
+    id,
+    label,
+    hint,
+    checked,
+    onChange,
+}: {
+    id: string;
+    label: string;
+    hint?: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+}) {
+    return (
+        <div className="flex items-start gap-2">
+            <Checkbox
+                id={id}
+                checked={checked}
+                onCheckedChange={(value) => onChange(value === true)}
+                className="mt-0.5"
+            />
+            <div className="grid gap-1">
+                <Label htmlFor={id} className="font-normal">
+                    {label}
+                </Label>
+                {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+            </div>
         </div>
     );
 }

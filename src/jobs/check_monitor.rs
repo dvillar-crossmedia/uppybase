@@ -26,6 +26,7 @@ impl CheckMonitor {
         }
 
         let outcome = probes::run(&monitor.probe, monitor.timeout_seconds.seconds()).await;
+        let outcome = if monitor.inverted { outcome.inverted() } else { outcome };
         monitors::record(monitor, outcome).await?;
 
         Ok(())

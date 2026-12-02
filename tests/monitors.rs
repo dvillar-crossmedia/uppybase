@@ -1,6 +1,6 @@
 use app::models::{
-    CheckResult, DnsRecordType, HttpAuth, HttpHeader, HttpMethod, HttpProbe, JsonAssertion, Monitor, MonitorStatus,
-    Probe, User,
+    CheckResult, DnsRecordType, HttpAuth, HttpHeader, HttpMethod, HttpProbe, JsonAssertion, JsonOperator, Monitor,
+    MonitorStatus, Probe, User,
 };
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -82,7 +82,7 @@ fn http_form() -> serde_json::Value {
         "accepted_statuses": "200",
         "keyword": "",
         "json_path": "status",
-        "json_equals": "ok",
+        "json_value": "ok",
     })
 }
 
@@ -122,7 +122,8 @@ async fn an_http_monitor_can_be_created(app: Application) -> laravel::Result<()>
             accepted_statuses: vec!["200".parse().unwrap()],
             json: Some(JsonAssertion {
                 path: "status".into(),
-                equals: "ok".into()
+                operator: JsonOperator::Equals,
+                value: "ok".into()
             }),
             ..HttpProbe::default()
         })
@@ -210,7 +211,12 @@ async fn invalid_monitors_are_rejected(app: Application) -> laravel::Result<()> 
         (with(json!({ "url": "not a url" })), "url"),
         (with(json!({ "interval_seconds": 5 })), "interval_seconds"),
         (with(json!({ "timeout_seconds": 60 })), "timeout_seconds"),
-        (with(json!({ "json_equals": "" })), "json_equals"),
+        (with(json!({ "json_value": "" })), "json_value"),
+        (
+            with(json!({ "json_operator": "greater_than", "json_value": "ok" })),
+            "json_value",
+        ),
+        (with(json!({ "max_redirects": 21 })), "max_redirects"),
         (
             with(json!({ "kind": "tcp", "host": "db.internal", "port": "" })),
             "port",
@@ -419,7 +425,8 @@ async fn request_options_and_alert_timing_are_saved_and_prefilled(app: Applicati
             accepted_statuses: vec!["200-299".parse().unwrap(), "401".parse().unwrap()],
             json: Some(JsonAssertion {
                 path: "status".into(),
-                equals: "ok".into()
+                operator: JsonOperator::Equals,
+                value: "ok".into()
             }),
             ..HttpProbe::default()
         })
@@ -462,6 +469,79 @@ async fn unusable_request_options_are_rejected(app: Application) -> laravel::Res
     }
 
     app.assert_database_count("monitors", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn connection_options_assertions_and_inverted_mode_are_saved_and_prefilled(
+    app: Application,
+) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let mut form = http_form();
+    form["ignore_tls_errors"] = json!(true);
+    form["max_redirects"] = json!(0);
+    form["keyword"] = json!("error");
+    form["keyword_absent"] = json!(true);
+    form["json_path"] = json!("queue.depth");
+    form["json_operator"] = json!("less_than");
+    form["json_value"] = json!("100");
+    form["inverted"] = json!(true);
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .json(&form)
+        .await
+        .assert_redirect_to("/");
+
+    let monitor = Monitor::query().first_or_fail().await?;
+    assert!(monitor.inverted);
+    assert_eq!(
+        *monitor.probe,
+        Probe::Http(HttpProbe {
+            url: "https://example.com/health".into(),
+            accepted_statuses: vec!["200".parse().unwrap()],
+            ignore_tls_errors: true,
+            max_redirects: Some(0),
+            keyword: Some("error".into()),
+            keyword_absent: true,
+            json: Some(JsonAssertion {
+                path: "queue.depth".into(),
+                operator: JsonOperator::LessThan,
+                value: "100".into()
+            }),
+            ..HttpProbe::default()
+        })
+    );
+
+    app.get(format!("/monitors/{}/edit", monitor.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("monitor.ignore_tls_errors", true)
+        .equals("monitor.max_redirects", 0)
+        .equals("monitor.keyword_absent", true)
+        .equals("monitor.json_operator", "less_than")
+        .equals("monitor.json_value", "100")
+        .equals("monitor.inverted", true);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_push_monitor_is_never_inverted(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let mut form = http_form();
+    form["kind"] = json!("push");
+    form["inverted"] = json!(true);
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .json(&form)
+        .await
+        .assert_redirect();
+
+    assert!(!Monitor::query().first_or_fail().await?.inverted);
 
     Ok(())
 }

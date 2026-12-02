@@ -1,6 +1,7 @@
 use app::jobs::CheckMonitor;
 use app::models::{
-    CheckResult, HttpAuth, HttpHeader, HttpMethod, HttpProbe, JsonAssertion, Monitor, MonitorStatus, Probe,
+    CheckResult, HttpAuth, HttpHeader, HttpMethod, HttpProbe, JsonAssertion, JsonOperator, Monitor, MonitorStatus,
+    Probe,
 };
 use laravel::http::client;
 use laravel::model::create;
@@ -15,10 +16,15 @@ fn http(probe: HttpProbe) -> Probe {
 }
 
 fn http_json(path: &str, equals: &str) -> Probe {
+    http_json_compared(path, JsonOperator::Equals, equals)
+}
+
+fn http_json_compared(path: &str, operator: JsonOperator, value: &str) -> Probe {
     http(HttpProbe {
         json: Some(JsonAssertion {
             path: path.into(),
-            equals: equals.into(),
+            operator,
+            value: value.into(),
         }),
         ..HttpProbe::default()
     })
@@ -327,6 +333,131 @@ async fn a_failure_with_retries_left_is_checked_again_after_the_retry_interval(
     assert_eq!(
         monitor.next_check_at.as_second(),
         laravel::now().timestamp().as_second()
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_keyword_that_must_be_absent_marks_the_monitor_down_when_found(app: Application) -> laravel::Result<()> {
+    let probe = http(HttpProbe {
+        keyword: Some("error".into()),
+        keyword_absent: true,
+        ..HttpProbe::default()
+    });
+    let monitor = Monitor::factory().probing(probe).create().await?;
+
+    {
+        let _http = client::fake().with("example.com/health", "all good");
+        assert_eq!(check(&app, &monitor).await?.status, MonitorStatus::Up);
+    }
+
+    let _http = client::fake().with("example.com/health", "fatal error");
+    let monitor = check(&app, &monitor).await?;
+
+    assert_eq!(monitor.status, MonitorStatus::Down);
+    assert_eq!(
+        latest_result(&monitor).await?.message.as_deref(),
+        Some("Keyword \"error\" found")
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn json_values_are_compared_with_the_chosen_operator(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with(
+        "example.com/health",
+        json!({ "status": "degraded", "version": "v2.4.1", "queue": { "depth": 120 } }),
+    );
+
+    for (path, operator, value, expected) in [
+        ("status", JsonOperator::NotEquals, "down", MonitorStatus::Up),
+        ("status", JsonOperator::NotEquals, "degraded", MonitorStatus::Down),
+        ("version", JsonOperator::Contains, "v2.", MonitorStatus::Up),
+        ("version", JsonOperator::Contains, "v3.", MonitorStatus::Down),
+        ("queue.depth", JsonOperator::LessThan, "500", MonitorStatus::Up),
+        ("queue.depth", JsonOperator::LessThan, "100", MonitorStatus::Down),
+        ("queue.depth", JsonOperator::GreaterThan, "100.5", MonitorStatus::Up),
+        ("status", JsonOperator::GreaterThan, "1", MonitorStatus::Down),
+    ] {
+        let monitor = Monitor::factory()
+            .probing(http_json_compared(path, operator, value))
+            .create()
+            .await?;
+
+        assert_eq!(
+            check(&app, &monitor).await?.status,
+            expected,
+            "{path} {operator:?} {value}"
+        );
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failed_http_check_keeps_what_came_back(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with(
+        "example.com/health",
+        client::response().body("upstream connect error").status(503),
+    );
+    let monitor = Monitor::factory().create().await?;
+
+    let monitor = check(&app, &monitor).await?;
+
+    assert_eq!(
+        latest_result(&monitor).await?.response.as_deref(),
+        Some("HTTP 503 Service Unavailable\n\nupstream connect error")
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_long_response_is_cut_short_and_a_passing_check_keeps_none(app: Application) -> laravel::Result<()> {
+    let monitor = Monitor::factory()
+        .probing(http(HttpProbe {
+            keyword: Some("healthy".into()),
+            ..HttpProbe::default()
+        }))
+        .create()
+        .await?;
+
+    {
+        let _http = client::fake().with("example.com/health", "é".repeat(5000));
+        let saved = latest_result(&check(&app, &monitor).await?).await?.response.unwrap();
+
+        assert!(saved.ends_with("é…"));
+        assert_eq!(saved.chars().filter(|&letter| letter == 'é').count(), 4000);
+    }
+
+    let _http = client::fake().with("example.com/health", "healthy");
+
+    assert_eq!(latest_result(&check(&app, &monitor).await?).await?.response, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_inverted_monitor_is_up_while_its_target_fails(app: Application) -> laravel::Result<()> {
+    let monitor = create!(Monitor::factory() { inverted: true }).await?;
+
+    {
+        let _http = client::fake().with("example.com/*", client::failed_connection());
+        let monitor = check(&app, &monitor).await?;
+
+        assert_eq!(monitor.status, MonitorStatus::Up);
+        assert!(latest_result(&monitor).await?.up);
+    }
+
+    let _http = client::fake().with("example.com/health", "OK");
+    let monitor = check(&app, &monitor).await?;
+
+    assert_eq!(monitor.status, MonitorStatus::Down);
+    assert_eq!(
+        latest_result(&monitor).await?.message.as_deref(),
+        Some("Expected the check to fail, but it passed: 200 OK")
     );
 
     Ok(())

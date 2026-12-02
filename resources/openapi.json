@@ -1467,7 +1467,7 @@
                                         "url": "https://api.example.com/health",
                                         "json": {
                                             "path": "services.database.status",
-                                            "equals": "ok"
+                                            "value": "ok"
                                         }
                                     }
                                 }
@@ -1840,6 +1840,7 @@
                     "retries",
                     "retry_interval_seconds",
                     "reminder_minutes",
+                    "inverted",
                     "paused",
                     "status",
                     "last_checked_at",
@@ -1882,6 +1883,10 @@
                     "reminder_minutes": {
                         "type": ["integer", "null"],
                         "description": "How often the alert is repeated while the monitor stays down; `null` alerts once."
+                    },
+                    "inverted": {
+                        "type": "boolean",
+                        "description": "When true the monitor is up while its check fails, for something that should stay unreachable."
                     },
                     "paused": {
                         "type": "boolean"
@@ -1972,7 +1977,10 @@
                         "body": null,
                         "auth": null,
                         "accepted_statuses": [],
+                        "ignore_tls_errors": false,
+                        "max_redirects": null,
                         "keyword": null,
+                        "keyword_absent": false,
                         "json": null
                     },
                     "interval_seconds": 60,
@@ -1980,6 +1988,7 @@
                     "retries": 0,
                     "retry_interval_seconds": null,
                     "reminder_minutes": null,
+                    "inverted": false,
                     "paused": false,
                     "status": "up",
                     "last_checked_at": "2026-01-31T09:00:00.123456Z",
@@ -2048,6 +2057,11 @@
                         "minimum": 1,
                         "maximum": 10080,
                         "description": "Repeats the alert this often while the monitor stays down. Left out or `null` alerts once."
+                    },
+                    "inverted": {
+                        "type": ["boolean", "null"],
+                        "default": false,
+                        "description": "Counts a failing check as up, for something that should stay unreachable. Not available for a push monitor."
                     },
                     "tags": {
                         "type": ["array", "null"],
@@ -2233,9 +2247,25 @@
                         "description": "Status codes and inclusive ranges that count as up, such as `401` or `200-299`. Empty accepts any 2xx status.",
                         "examples": [["200-299", "401"]]
                     },
+                    "ignore_tls_errors": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Skips certificate verification, for endpoints with a self-signed or internal certificate."
+                    },
+                    "max_redirects": {
+                        "type": ["integer", "null"],
+                        "minimum": 0,
+                        "maximum": 20,
+                        "description": "How many redirects are followed. `null` follows up to ten and `0` follows none, so the redirect itself is what gets checked."
+                    },
                     "keyword": {
                         "type": ["string", "null"],
-                        "description": "Text the response body must contain."
+                        "description": "Text the response body must contain, or must not contain when `keyword_absent` is true."
+                    },
+                    "keyword_absent": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Turns the keyword check around: the monitor is down when the body contains `keyword`."
                     },
                     "json": {
                         "oneOf": [
@@ -2315,16 +2345,22 @@
             },
             "JsonAssertion": {
                 "type": "object",
-                "description": "A value the JSON response body must hold.",
-                "required": ["path", "equals"],
+                "description": "A comparison the JSON response body must pass.",
+                "required": ["path", "value"],
                 "properties": {
                     "path": {
                         "type": "string",
                         "description": "A dot-separated path into the body, such as `services.database.status`."
                     },
-                    "equals": {
+                    "operator": {
                         "type": "string",
-                        "description": "The value found there, compared as text."
+                        "enum": ["equals", "not_equals", "contains", "greater_than", "less_than"],
+                        "default": "equals",
+                        "description": "How the value found at `path` is compared with `value`. `equals`, `not_equals` and `contains` compare as text; `greater_than` and `less_than` compare as numbers."
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "What the value found there is compared with. Must be a number for `greater_than` and `less_than`."
                     }
                 }
             },
@@ -2416,7 +2452,7 @@
             },
             "CheckResult": {
                 "type": "object",
-                "required": ["id", "monitor_id", "up", "response_time_ms", "message", "checked_at"],
+                "required": ["id", "monitor_id", "up", "response_time_ms", "message", "response", "checked_at"],
                 "properties": {
                     "id": {
                         "$ref": "#/components/schemas/Id"
@@ -2433,6 +2469,10 @@
                     "message": {
                         "type": ["string", "null"],
                         "description": "What the check found, such as `200 OK` or `Unexpected status 503`."
+                    },
+                    "response": {
+                        "type": ["string", "null"],
+                        "description": "What a failed HTTP check got back: the status line and the first 4000 characters of the body. `null` for a passing check and for a failure without a response, such as a timeout."
                     },
                     "checked_at": {
                         "$ref": "#/components/schemas/Timestamp"

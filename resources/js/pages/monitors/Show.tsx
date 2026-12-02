@@ -185,7 +185,7 @@ export default function Show({ monitor, range, results, maintenance }: Props) {
                             <li
                                 key={result.id}
                                 className={cn(
-                                    'grid grid-cols-[auto_11rem_5rem_minmax(0,1fr)] items-center gap-x-4 px-5 py-2.5 transition-colors',
+                                    'grid grid-cols-[auto_11rem_5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 px-5 py-2.5 transition-colors',
                                     isInActiveBucket(result) && 'bg-brand-soft',
                                 )}
                             >
@@ -201,6 +201,16 @@ export default function Show({ monitor, range, results, maintenance }: Props) {
                                 >
                                     {result.message}
                                 </span>
+                                {result.response && (
+                                    <details className="col-span-full min-w-0">
+                                        <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
+                                            {t('monitors.show.savedResponse')}
+                                        </summary>
+                                        <pre className="mt-2 max-h-64 overflow-auto rounded-md border bg-background p-3 font-mono text-xs break-all whitespace-pre-wrap">
+                                            {result.response}
+                                        </pre>
+                                    </details>
+                                )}
                             </li>
                         ))}
                     </ul>

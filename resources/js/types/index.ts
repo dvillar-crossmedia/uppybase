@@ -76,6 +76,8 @@ export type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export type HttpAuthType = 'basic' | 'bearer';
 
+export type JsonOperator = 'equals' | 'not_equals' | 'contains' | 'greater_than' | 'less_than';
+
 export interface HttpHeader {
     name: string;
     value: string;
@@ -93,6 +95,8 @@ export interface MonitorFormData {
     retries: number | '';
     retry_interval_seconds?: number | '' | null;
     reminder_minutes?: number | '' | null;
+    /** Up while the check fails, for something that should stay unreachable. */
+    inverted?: boolean | null;
     url?: string | null;
     method?: HttpMethod | null;
     headers?: HttpHeader[] | null;
@@ -104,9 +108,14 @@ export interface MonitorFormData {
     auth_token?: string | null;
     /** Codes and ranges separated by commas, such as `200-299, 401`. */
     accepted_statuses?: string | null;
+    ignore_tls_errors?: boolean | null;
+    /** Empty follows up to ten redirects, zero follows none. */
+    max_redirects?: number | '' | null;
     keyword?: string | null;
+    keyword_absent?: boolean | null;
     json_path?: string | null;
-    json_equals?: string | null;
+    json_operator?: JsonOperator | null;
+    json_value?: string | null;
     host?: string | null;
     port?: number | '' | null;
     record_type?: DnsRecordType | null;
@@ -127,6 +136,8 @@ export interface CheckResult {
     up: boolean;
     response_time_ms: number | null;
     message: string | null;
+    /** What a failed HTTP check got back: the status line and the start of the body. */
+    response: string | null;
     checked_at: string;
 }
 

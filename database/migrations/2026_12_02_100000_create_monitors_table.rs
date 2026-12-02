@@ -36,6 +36,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.integer("retries").default(0);
             table.integer("retry_interval_seconds").nullable();
             table.integer("reminder_minutes").nullable();
+            table.boolean("inverted").default(false);
             table.boolean("paused").default(false);
             table.string("status").default("pending");
             table.integer("consecutive_failures").default(0);
@@ -57,6 +58,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.boolean("up");
             table.integer("response_time_ms").nullable();
             table.text("message").nullable();
+            table.text("response").nullable();
             table.timestamp("checked_at");
 
             table.index(["monitor_id", "checked_at"]);
