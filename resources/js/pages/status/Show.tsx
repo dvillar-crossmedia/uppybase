@@ -1,15 +1,17 @@
 import { Head } from '@inertiajs/react';
-import { CircleAlert, CircleCheck, CircleHelp, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleHelp, TriangleAlert, Wrench, type LucideIcon } from 'lucide-react';
 
 import { Logo } from '@/components/logo';
-import { StatusDot, type DisplayStatus } from '@/components/status-dot';
+import { StatusDot, displayStatus, type DisplayStatus } from '@/components/status-dot';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { UptimeBar } from '@/components/uptime-bar';
 import { useLive } from '@/hooks/use-live';
 import { formatDateTime, formatRelative, formatSpan, formatUptime } from '@/lib/format';
 import { t } from '@/lib/i18n';
+import { formatWindow } from '@/lib/maintenance';
 import { cn } from '@/lib/utils';
 import type { OverallStatus, PublicStatus } from '@/types';
+import type { PublicMaintenance } from '@/types/maintenance';
 
 interface Props {
     page: { name: string; description: string | null };
@@ -23,6 +25,10 @@ const banners: Record<OverallStatus, { icon: LucideIcon; className: string }> = 
         className: 'border-status-degraded/40 bg-status-degraded/10 text-status-degraded',
     },
     major_outage: { icon: CircleAlert, className: 'border-status-down/40 bg-status-down/10 text-status-down' },
+    maintenance: {
+        icon: Wrench,
+        className: 'border-status-maintenance/40 bg-status-maintenance/10 text-status-maintenance',
+    },
     unknown: { icon: CircleHelp, className: 'bg-card text-muted-foreground' },
 };
 
@@ -31,6 +37,7 @@ const tones: Record<DisplayStatus, string> = {
     down: 'text-status-down',
     pending: 'text-muted-foreground',
     paused: 'text-muted-foreground',
+    maintenance: 'text-status-maintenance',
 };
 
 export default function Show({ page, status }: Props) {
@@ -53,7 +60,11 @@ export default function Show({ page, status }: Props) {
 
             <div className={cn('mt-8 flex items-center gap-3 rounded-xl border px-5 py-4', banner.className)}>
                 <Icon className="size-6 shrink-0" />
-                <p className="text-lg font-semibold text-foreground">{t(`status.overall.${status.overall}`)}</p>
+                <p className="text-lg font-semibold text-foreground">
+                    {status.overall === 'maintenance'
+                        ? t('maintenance.public.overall')
+                        : t(`status.overall.${status.overall}`)}
+                </p>
                 <p className="ml-auto text-sm text-muted-foreground">
                     {t('status.updated', { time: formatRelative(status.generated_at) })}
                 </p>
@@ -65,7 +76,7 @@ export default function Show({ page, status }: Props) {
                 ) : (
                     <ul className="divide-y">
                         {status.monitors.map((monitor) => {
-                            const state: DisplayStatus = monitor.paused ? 'paused' : monitor.status;
+                            const state = displayStatus(monitor);
                             const uptime = formatUptime(monitor.uptime);
 
                             return (
@@ -74,7 +85,9 @@ export default function Show({ page, status }: Props) {
                                         <StatusDot status={state} />
                                         <span className="truncate font-medium">{monitor.name}</span>
                                         <span className={cn('ml-auto text-sm font-medium', tones[state])}>
-                                            {t(`status.monitor.${state}`)}
+                                            {state === 'maintenance'
+                                                ? t('maintenance.public.monitor')
+                                                : t(`status.monitor.${state}`)}
                                         </span>
                                     </div>
                                     <UptimeBar
@@ -93,6 +106,8 @@ export default function Show({ page, status }: Props) {
                     </ul>
                 )}
             </section>
+
+            {status.maintenance.length > 0 && <ScheduledMaintenance windows={status.maintenance} />}
 
             <section className="mt-10">
                 <h2 className="text-sm font-semibold">{t('status.incidents')}</h2>
@@ -134,5 +149,35 @@ export default function Show({ page, status }: Props) {
                 <span className="font-semibold text-muted-foreground">uppybase</span>
             </footer>
         </div>
+    );
+}
+
+function ScheduledMaintenance({ windows }: { windows: PublicMaintenance[] }) {
+    return (
+        <section className="mt-10">
+            <h2 className="text-sm font-semibold">{t('maintenance.public.title')}</h2>
+            <ul className="mt-3 divide-y rounded-xl border bg-card text-sm">
+                {windows.map((window) => (
+                    <li key={`${window.title}-${window.starts_at}`} className="grid gap-1 px-5 py-3">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <StatusDot status="maintenance" still />
+                            <span className="font-medium">{window.title}</span>
+                            {window.active && (
+                                <span className="rounded-full border border-status-maintenance/40 px-1.5 text-[11px] text-status-maintenance">
+                                    {t('maintenance.public.inProgress')}
+                                </span>
+                            )}
+                            <time dateTime={window.starts_at} className="ml-auto font-mono text-muted-foreground">
+                                {formatWindow(window.starts_at, window.ends_at)}
+                            </time>
+                        </div>
+                        {window.description && <p className="text-muted-foreground">{window.description}</p>}
+                        <p className="text-xs text-subtle">
+                            {t('maintenance.public.affects', { monitors: window.monitors.join(', ') })}
+                        </p>
+                    </li>
+                ))}
+            </ul>
+        </section>
     );
 }

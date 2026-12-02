@@ -2,8 +2,9 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    accepted_invitations, api_keys, command_palette, invitations, monitor_pauses, monitors, notification_channel_tests,
-    notification_channels, public_status_pages, sessions, settings, setup, status_pages, users,
+    accepted_invitations, api_keys, command_palette, invitations, maintenance_windows, monitor_pauses, monitors,
+    notification_channel_tests, notification_channels, public_status_pages, sessions, settings, setup, status_pages,
+    users,
 };
 use crate::http::middleware::require_admin;
 
@@ -20,6 +21,7 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.get("/", monitors::index);
         route.get("/monitors/{monitor}", monitors::show);
+        route.get("/maintenance", maintenance_windows::index);
         route.get("/settings", settings::show);
         route.get("/settings/api-keys", api_keys::index);
         route.post("/settings/api-keys", api_keys::store);
@@ -64,6 +66,12 @@ fn admin_routes(route: &mut Router) {
     route.get("/status-pages/{status_page}/edit", status_pages::edit);
     route.put("/status-pages/{status_page}", status_pages::update);
     route.delete("/status-pages/{status_page}", status_pages::destroy);
+
+    route.get("/maintenance/create", maintenance_windows::create);
+    route.post("/maintenance", maintenance_windows::store);
+    route.get("/maintenance/{maintenance_window}/edit", maintenance_windows::edit);
+    route.put("/maintenance/{maintenance_window}", maintenance_windows::update);
+    route.delete("/maintenance/{maintenance_window}", maintenance_windows::destroy);
 
     route.get("/settings/team", users::index);
     route.put("/settings/team/{user}", users::update);

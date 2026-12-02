@@ -6,13 +6,15 @@ use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::actions::maintenance;
 use crate::actions::monitors::{self as monitor_actions, MonitorSettings};
 use crate::actions::tags::TagChoice;
 use crate::actions::uptime::{self, Bucket};
 use crate::http::handlers::heartbeats;
 use crate::http::toast;
 use crate::models::{
-    CheckResult, DnsRecordType, JsonAssertion, Monitor, MonitorStatus, NotificationChannel, Probe, ProbeKind, Tag,
+    CheckResult, DnsRecordType, JsonAssertion, MaintenanceWindow, Monitor, MonitorStatus, NotificationChannel, Probe,
+    ProbeKind, Tag,
 };
 
 const BUCKET_SECONDS: i64 = 30 * 60;
@@ -59,6 +61,7 @@ struct MonitorSummary {
     target: Option<String>,
     status: MonitorStatus,
     paused: bool,
+    maintenance: bool,
     last_checked_at: Option<Timestamp>,
     status_changed_at: Option<Timestamp>,
     interval_seconds: i32,
@@ -89,10 +92,15 @@ pub async fn index(Query(query): Query<IndexQuery>) -> laravel::Result<Page> {
         .await?;
     let ids: Vec<Uuid> = monitors.iter().map(|monitor| monitor.id).collect();
     let mut history = uptime::history(&ids, BUCKET_SECONDS, BUCKETS).await?;
+    let maintenance = maintenance::current().await?;
 
     let monitors: Vec<MonitorSummary> = monitors
         .into_iter()
-        .map(|monitor| summarize(&monitor, history.remove(&monitor.id).unwrap_or_default()))
+        .map(|monitor| {
+            let buckets = history.remove(&monitor.id).unwrap_or_default();
+
+            summarize(&monitor, buckets, maintenance.covers(monitor.id))
+        })
         .collect();
 
     Ok(inertia::render("monitors/Index", props! { monitors, tags, tag }))
@@ -114,13 +122,32 @@ pub async fn show(mut monitor: Monitor, Query(query): Query<ShowQuery>) -> larav
         .limit(RECENT_RESULTS)
         .get()
         .await?;
+    let windows: Vec<MaintenanceWindow> = maintenance::ahead()
+        .await?
+        .into_iter()
+        .filter(|window| window.covers(monitor.id))
+        .collect();
+    let is_under_maintenance = windows.iter().any(MaintenanceWindow::is_active);
+    let maintenance: Vec<Value> = windows
+        .iter()
+        .map(|window| {
+            json!({
+                "id": window.id,
+                "title": window.title,
+                "starts_at": window.starts_at,
+                "ends_at": window.ends_at,
+                "active": window.is_active(),
+            })
+        })
+        .collect();
 
     Ok(inertia::render(
         "monitors/Show",
         props! {
-            monitor => summarize(&monitor, buckets),
+            monitor => summarize(&monitor, buckets, is_under_maintenance),
             range,
             results,
+            maintenance,
         },
     ))
 }
@@ -369,7 +396,7 @@ fn form_values(monitor: &Monitor) -> Value {
     values
 }
 
-fn summarize(monitor: &Monitor, buckets: Vec<Bucket>) -> MonitorSummary {
+fn summarize(monitor: &Monitor, buckets: Vec<Bucket>, is_under_maintenance: bool) -> MonitorSummary {
     let checks: i64 = buckets.iter().map(|bucket| bucket.checks).sum();
     let failures: i64 = buckets.iter().map(|bucket| bucket.failures).sum();
 
@@ -390,6 +417,7 @@ fn summarize(monitor: &Monitor, buckets: Vec<Bucket>) -> MonitorSummary {
         target: monitor.probe.target(),
         status: monitor.status,
         paused: monitor.paused,
+        maintenance: is_under_maintenance,
         last_checked_at: monitor.last_checked_at,
         status_changed_at: monitor.status_changed_at,
         interval_seconds: monitor.interval_seconds,

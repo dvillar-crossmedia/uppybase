@@ -150,7 +150,7 @@ impl StatusPageForm {
     }
 }
 
-async fn monitor_options() -> laravel::Result<Vec<Value>> {
+pub async fn monitor_options() -> laravel::Result<Vec<Value>> {
     let monitors = Monitor::query()
         .order_by(Monitor::name.asc())
         .order_by(Monitor::id.asc())

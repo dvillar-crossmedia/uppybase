@@ -1,3 +1,5 @@
+import type { PublicMaintenance } from '@/types/maintenance';
+
 export type Role = 'admin' | 'viewer';
 
 export interface AuthUser {
@@ -42,6 +44,7 @@ export interface MonitorSummary {
     target: string | null;
     status: MonitorStatus;
     paused: boolean;
+    maintenance: boolean;
     last_checked_at: string | null;
     status_changed_at: string | null;
     interval_seconds: number;
@@ -140,12 +143,20 @@ export interface MonitorOption {
     kind: MonitorKind;
 }
 
-export type OverallStatus = 'operational' | 'partial_outage' | 'major_outage' | 'unknown';
+export type OverallStatus = 'operational' | 'partial_outage' | 'major_outage' | 'maintenance' | 'unknown';
 
 export interface PublicStatus {
     overall: OverallStatus;
-    monitors: { name: string; status: MonitorStatus; paused: boolean; uptime: number | null; buckets: Bucket[] }[];
+    monitors: {
+        name: string;
+        status: MonitorStatus;
+        paused: boolean;
+        maintenance: boolean;
+        uptime: number | null;
+        buckets: Bucket[];
+    }[];
     incidents: { monitor: string; started_at: string; resolved_at: string | null }[];
+    maintenance: PublicMaintenance[];
     generated_at: string;
 }
 

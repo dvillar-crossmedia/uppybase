@@ -4,6 +4,7 @@ pub mod api_keys;
 pub mod command_palette;
 pub mod heartbeats;
 pub mod invitations;
+pub mod maintenance_windows;
 pub mod monitor_pauses;
 pub mod monitors;
 pub mod notification_channel_tests;
