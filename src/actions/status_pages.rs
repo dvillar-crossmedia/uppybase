@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 use crate::actions::uptime::{self, Bucket};
 use crate::models::{Incident, Monitor, MonitorStatus, StatusPage};
 
-const DAY: i64 = 24 * 60 * 60;
 const HISTORY_DAYS: i64 = 90;
 const INCIDENT_DAYS: i64 = 14;
 
@@ -55,7 +54,7 @@ async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
     monitors.sort_by(|a, b| a.name.cmp(&b.name));
     let ids: Vec<Uuid> = monitors.iter().map(|monitor| monitor.id).collect();
 
-    let mut history = uptime::history(&ids, DAY, HISTORY_DAYS).await?;
+    let mut history = uptime::daily_history(&ids, HISTORY_DAYS).await?;
     let incidents = recent_incidents(&monitors, &ids).await?;
     let overall = overall(&monitors);
 

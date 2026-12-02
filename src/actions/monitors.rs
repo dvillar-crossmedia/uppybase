@@ -1,7 +1,9 @@
+use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::actions::probes::Outcome;
+use crate::actions::rollups;
 use crate::events::MonitorStatusChanged;
 use crate::jobs::CheckMonitor;
 use crate::models::{CheckResult, Incident, Monitor, MonitorStatus, Probe};
@@ -115,12 +117,17 @@ pub async fn record(mut monitor: Monitor, outcome: Outcome) -> laravel::Result<M
     let now = laravel::now();
     let previous = monitor.status;
 
-    create!(CheckResult {
-        monitor: &monitor,
-        up: outcome.up,
-        response_time_ms: outcome.response_time_ms,
-        message: outcome.message.clone(),
-        checked_at: now.clone(),
+    db::transaction(async |_| {
+        create!(CheckResult {
+            monitor: &monitor,
+            up: outcome.up,
+            response_time_ms: outcome.response_time_ms,
+            message: outcome.message.clone(),
+            checked_at: now.clone(),
+        })
+        .await?;
+
+        rollups::add(monitor.id, now.date(), &outcome).await
     })
     .await?;
 

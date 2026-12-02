@@ -2,6 +2,7 @@ use laravel::db::seeder;
 use laravel::model::{create, row};
 use laravel::prelude::*;
 
+use crate::actions::rollups;
 use crate::models::{CheckResult, DnsRecordType, Incident, Monitor, MonitorStatus, Probe, StatusPage, User};
 
 #[seeder(default, without_events)]
@@ -14,6 +15,8 @@ pub async fn database() -> laravel::Result<()> {
 
     Ok(())
 }
+
+const HISTORY_DAYS: i64 = 30;
 
 /// Monitors with a month of history, for working on the dashboard: `laravel db:seed demo`.
 #[seeder(without_events)]
@@ -100,6 +103,9 @@ pub async fn demo() -> laravel::Result<()> {
     create!(Monitor::factory().push() { name: "Nightly backup", next_check_at: never() }).await?;
     create!(Monitor::factory().paused() { name: "Staging" }).await?;
 
+    // The history went in bulk, past the per-check rollup, so status pages need it rolled up.
+    rollups::rebuild(laravel::now().minus(HISTORY_DAYS.days()).date()).await?;
+
     Ok(())
 }
 
@@ -147,7 +153,7 @@ async fn seed_incident(monitor: &Monitor, outage: Outage) -> laravel::Result<()>
 
 async fn seed_history(monitor: &Monitor, seed: i64, base_ms: i32, outage: Outage) -> laravel::Result<()> {
     let now = laravel::now();
-    let minutes: Vec<i64> = (0..30 * 24 * 60).step_by(5).collect();
+    let minutes: Vec<i64> = (0..HISTORY_DAYS * 24 * 60).step_by(5).collect();
 
     for chunk in minutes.chunks(500) {
         let rows = chunk.iter().map(|&minutes_ago| {
