@@ -39,14 +39,14 @@ export function ResponseChart({ buckets, label, hovered, onHover }: Props) {
     }
 
     return (
-        <div ref={ref} className="relative">
+        <div ref={ref} className="relative" style={{ height }}>
             {width > 0 && (
                 <svg
                     width={width}
                     height={height}
                     role="img"
                     aria-label={label}
-                    className="block touch-none motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300"
+                    className="block touch-none"
                     onPointerMove={track}
                     onPointerLeave={() => onHover(null)}
                 >

@@ -26,15 +26,13 @@ interface PageProps {
 export function CommandPalette() {
     const [open, setOpen] = useState(false);
     const [monitors, setMonitors] = useState<PaletteMonitor[]>([]);
-    const [shortcut, setShortcut] = useState('Ctrl K');
+    const [shortcut] = useState(() =>
+        typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K',
+    );
     const { props } = usePage<PageProps>();
     const { choose } = useTheme();
 
     useEffect(() => {
-        if (/Mac|iPhone|iPad/.test(navigator.userAgent)) {
-            setShortcut('⌘K');
-        }
-
         function toggle(event: KeyboardEvent) {
             if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)) {
                 event.preventDefault();

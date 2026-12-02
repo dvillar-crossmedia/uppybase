@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { CommandPalette } from '@/components/command-palette';
 import { Wordmark } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { Toaster } from '@/components/toaster';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -18,7 +19,10 @@ import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { SharedProps } from '@/types';
 
-const navigation = [{ href: '/', label: t('nav.monitors'), section: '/monitors' }];
+const navigation = [
+    { href: '/', label: t('nav.monitors'), section: '/monitors' },
+    { href: '/notifications', label: t('nav.notifications'), section: '/notifications' },
+];
 
 export function AppLayout({ children }: { children: ReactNode }) {
     const { url } = usePage();
@@ -56,6 +60,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             </header>
 
             <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
+            <Toaster />
         </div>
     );
 }

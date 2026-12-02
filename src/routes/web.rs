@@ -1,7 +1,9 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::{command_palette, monitor_pauses, monitors, sessions, setup};
+use crate::http::handlers::{
+    command_palette, monitor_pauses, monitors, notification_channel_tests, notification_channels, sessions, setup,
+};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -21,6 +23,19 @@ pub fn routes(route: &mut Router) {
         route.delete("/monitors/{monitor}", monitors::destroy);
         route.post("/monitors/{monitor}/pause", monitor_pauses::store);
         route.delete("/monitors/{monitor}/pause", monitor_pauses::destroy);
+        route.get("/notifications", notification_channels::index);
+        route.get("/notifications/create", notification_channels::create);
+        route.post("/notifications", notification_channels::store);
+        route.get(
+            "/notifications/{notification_channel}/edit",
+            notification_channels::edit,
+        );
+        route.put("/notifications/{notification_channel}", notification_channels::update);
+        route.delete("/notifications/{notification_channel}", notification_channels::destroy);
+        route.post(
+            "/notifications/{notification_channel}/test",
+            notification_channel_tests::store,
+        );
         route.get("/command-palette", command_palette::show);
         route.post("/logout", sessions::destroy);
     });

@@ -1,8 +1,34 @@
 use laravel::event::{Event, listener};
 
-use crate::events::ExampleEvent;
+use crate::actions::alerts::Alert;
+use crate::events::MonitorStatusChanged;
+use crate::jobs::SendAlert;
+use crate::models::{Incident, Monitor, NotificationChannel};
 
-#[listener]
-pub async fn handle_example(event: Event<ExampleEvent>) {
-    tracing::info!(id = event.id, "Example event received");
+/// Each channel gets its own job, so one unreachable channel retries without re-sending to the others.
+#[listener(queued)]
+pub async fn alert_channels(event: Event<MonitorStatusChanged>) -> laravel::Result<()> {
+    let (Some(monitor), Some(incident)) = (
+        Monitor::find(event.monitor_id).await?,
+        Incident::find(event.incident_id).await?,
+    ) else {
+        return Ok(());
+    };
+
+    let alert = Alert::for_incident(&monitor, &incident)?;
+    let channels = NotificationChannel::query()
+        .filter(NotificationChannel::enabled.eq(true))
+        .get()
+        .await?;
+
+    for channel in channels {
+        SendAlert {
+            channel_id: channel.id,
+            alert: alert.clone(),
+        }
+        .dispatch()
+        .await?;
+    }
+
+    Ok(())
 }

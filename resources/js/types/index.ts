@@ -73,3 +73,32 @@ export interface CheckResult {
     message: string | null;
     checked_at: string;
 }
+
+export type ChannelKind = 'email' | 'slack' | 'discord' | 'telegram' | 'webhook';
+
+export interface Channel {
+    id: string;
+    name: string;
+    kind: ChannelKind;
+    enabled: boolean;
+}
+
+/** The flat shape the channel form sends; fields that don't apply to the chosen kind stay empty. */
+export interface ChannelFormData {
+    id?: string;
+    name: string;
+    kind: ChannelKind;
+    enabled: boolean;
+    to?: string | null;
+    webhook_url?: string | null;
+    url?: string | null;
+    bot_token?: string | null;
+    chat_id?: string | null;
+}
+
+export interface Toast {
+    kind: 'success' | 'error';
+    key: string;
+    name: string;
+    detail?: string;
+}

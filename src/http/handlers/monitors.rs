@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::actions::uptime::{self, Bucket};
 use crate::http::handlers::heartbeats;
+use crate::http::toast;
 use crate::models::{CheckResult, DnsRecordType, JsonAssertion, Monitor, MonitorStatus, Probe, ProbeKind};
 
 const BUCKET_SECONDS: i64 = 30 * 60;
@@ -170,6 +171,8 @@ pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect>
     })
     .await?;
 
+    toast::success("monitor_created", &monitor.name)?;
+
     // A new push monitor lands on its edit page, the only place that shows the heartbeat URL...
     if monitor.probe == Probe::Push {
         return Ok(redirect!(edit, &monitor));
@@ -213,10 +216,13 @@ pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> la
     })
     .await?;
 
+    toast::success("monitor_updated", &monitor.name)?;
+
     Ok(redirect!(index))
 }
 
 pub async fn destroy(monitor: Monitor) -> laravel::Result<Redirect> {
+    toast::success("monitor_deleted", &monitor.name)?;
     monitor.delete().await?;
 
     Ok(redirect!(index))

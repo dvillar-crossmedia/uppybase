@@ -5,7 +5,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::CheckResult;
+use crate::models::{CheckResult, Incident};
 
 #[model]
 pub struct Monitor {
@@ -36,6 +36,8 @@ pub struct Monitor {
 
     #[has_many]
     pub check_results: HasMany<CheckResult>,
+    #[has_many]
+    pub incidents: HasMany<Incident>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

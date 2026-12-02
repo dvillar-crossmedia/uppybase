@@ -1,0 +1,190 @@
+use app::actions::alerts::Alert;
+use app::events::MonitorStatusChanged;
+use app::jobs::{CheckMonitor, SendAlert};
+use app::listeners::alert_channels;
+use app::models::{ChannelConfig, Incident, Monitor, MonitorStatus, NotificationChannel};
+use laravel::http::client::{self, Request};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use laravel::{event, mail, queue};
+
+async fn check(app: &Application, monitor: &Monitor) -> laravel::Result<Monitor> {
+    app.job(CheckMonitor { monitor_id: monitor.id })
+        .await
+        .assert_succeeded();
+
+    Monitor::find_or_fail(monitor.id).await
+}
+
+#[laravel::test]
+async fn going_down_opens_an_incident_and_recovering_closes_it(app: Application) -> laravel::Result<()> {
+    let events = event::fake();
+    let monitor = create!(Monitor::factory() { status: MonitorStatus::Up }).await?;
+
+    {
+        let _http = client::fake().with("example.com/health", 503);
+        check(&app, &monitor).await?;
+        check(&app, &monitor).await?;
+    }
+
+    let incident = monitor.incidents().first_or_fail().await?;
+    assert!(incident.resolved_at.is_none());
+    assert!(incident.cause.as_deref().is_some_and(|cause| cause.contains("503")));
+    app.assert_database_count("incidents", 1).await;
+    events.assert_dispatched_times::<MonitorStatusChanged>(1);
+
+    let _http = client::fake().with("example.com/health", "OK");
+    app.travel(5.minutes());
+    check(&app, &monitor).await?;
+
+    assert!(Incident::find_or_fail(incident.id).await?.resolved_at.is_some());
+    events.assert_dispatched_times::<MonitorStatusChanged>(2);
+    events.assert_dispatched_where::<MonitorStatusChanged>(|event| {
+        event.status == MonitorStatus::Up && event.incident_id == incident.id
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_first_successful_check_alerts_nobody(app: Application) -> laravel::Result<()> {
+    let events = event::fake();
+    let _http = client::fake().with("example.com/health", "OK");
+    let monitor = Monitor::factory().create().await?;
+
+    assert_eq!(check(&app, &monitor).await?.status, MonitorStatus::Up);
+    events.assert_not_dispatched::<MonitorStatusChanged>();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_status_change_queues_an_alert_per_enabled_channel(app: Application) -> laravel::Result<()> {
+    let queue = queue::fake().only::<SendAlert>();
+    let monitor = create!(Monitor::factory() { name: "API", status: MonitorStatus::Down }).await?;
+    let incident = create!(Incident {
+        monitor: &monitor,
+        cause: "Unexpected status 503",
+        started_at: laravel::now(),
+    })
+    .await?;
+    let enabled = NotificationChannel::factory().create().await?;
+    let disabled = NotificationChannel::factory().disabled().create().await?;
+
+    app.listener(
+        alert_channels,
+        MonitorStatusChanged {
+            monitor_id: monitor.id,
+            status: MonitorStatus::Down,
+            incident_id: incident.id,
+        },
+    )
+    .await?;
+
+    queue.assert_pushed_times::<SendAlert>(1);
+    queue.assert_pushed_where::<SendAlert>(|job| {
+        job.channel_id == enabled.id
+            && job.alert.event == "monitor.down"
+            && job.alert.title == "API is down"
+            && job.alert.body == "Unexpected status 503"
+            && job
+                .alert
+                .url
+                .as_deref()
+                .is_some_and(|url| url.ends_with(&format!("/monitors/{}", monitor.id)))
+    });
+    queue.assert_not_pushed_where::<SendAlert>(|job| job.channel_id == disabled.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_recovery_alert_reports_the_downtime(_app: Application) -> laravel::Result<()> {
+    let monitor = create!(Monitor::factory() { name: "API", status: MonitorStatus::Up }).await?;
+    let incident = create!(Incident {
+        monitor: &monitor,
+        started_at: laravel::now().minus(125.minutes()),
+        resolved_at: laravel::now(),
+    })
+    .await?;
+
+    let alert = Alert::for_incident(&monitor, &incident)?;
+
+    assert_eq!(alert.event, "monitor.up");
+    assert_eq!(alert.title, "API is up again");
+    assert_eq!(alert.body, "Recovered after 2h 5m.");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn each_channel_kind_receives_the_alert_in_its_own_format(app: Application) -> laravel::Result<()> {
+    let http = client::fake();
+    let mail = mail::fake();
+    let configs = [
+        ChannelConfig::Slack {
+            webhook_url: "https://hooks.slack.test/T1".into(),
+        },
+        ChannelConfig::Discord {
+            webhook_url: "https://discord.test/api/webhooks/1".into(),
+        },
+        ChannelConfig::Telegram {
+            bot_token: "123:abc".into(),
+            chat_id: "-100".into(),
+        },
+        ChannelConfig::Webhook {
+            url: "https://hooks.example.com/alerts".into(),
+        },
+        ChannelConfig::Email {
+            to: "ops@example.com".into(),
+        },
+    ];
+
+    for config in configs {
+        let channel = NotificationChannel::factory().sending_to(config).create().await?;
+
+        app.job(SendAlert {
+            channel_id: channel.id,
+            alert: Alert::test(),
+        })
+        .await
+        .assert_succeeded();
+    }
+
+    http.assert_sent_count(4);
+    http.assert_sent(|request: &Request| {
+        request.url().contains("hooks.slack.test")
+            && request.data()["text"]
+                .as_str()
+                .is_some_and(|text| text.contains("Test notification"))
+    });
+    http.assert_sent(|request: &Request| {
+        request.url().contains("discord.test") && request.data()["embeds"][0]["title"] == "Test notification"
+    });
+    http.assert_sent(|request: &Request| {
+        request.url().contains("api.telegram.org/bot123:abc/sendMessage") && request.data()["chat_id"] == "-100"
+    });
+    http.assert_sent(|request: &Request| {
+        request.url().contains("hooks.example.com") && request.data()["event"] == "test"
+    });
+    mail.assert_sent_where::<laravel::mail::Message>(|sent| {
+        sent.has_to("ops@example.com") && sent.subject() == "Test notification"
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failing_channel_fails_the_job_so_it_can_retry(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with("*", 500);
+    let channel = NotificationChannel::factory().create().await?;
+
+    app.job(SendAlert {
+        channel_id: channel.id,
+        alert: Alert::test(),
+    })
+    .await
+    .assert_failed();
+
+    Ok(())
+}

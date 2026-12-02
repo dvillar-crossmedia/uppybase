@@ -2,7 +2,8 @@
     "nav": {
         "monitors": "Monitors",
         "account": "Account",
-        "logout": "Log out"
+        "logout": "Log out",
+        "notifications": "Notifications"
     },
     "theme": {
         "label": "Theme",
@@ -165,7 +166,7 @@
     },
     "palette": {
         "open": "Search",
-        "placeholder": "Search monitors and actions\u2026",
+        "placeholder": "Search monitors and actions…",
         "empty": "Nothing found.",
         "monitors": "Monitors",
         "actions": "Actions",
@@ -177,5 +178,76 @@
         "pause": "Pause {name}",
         "resume": "Resume {name}",
         "logout": "Log out"
+    },
+    "toasts": {
+        "monitor_created": "{name} created",
+        "monitor_updated": "{name} saved",
+        "monitor_deleted": "{name} deleted",
+        "channel_created": "{name} created",
+        "channel_updated": "{name} saved",
+        "channel_deleted": "{name} deleted",
+        "channel_test_sent": "Test notification sent to {name}",
+        "channel_test_failed": "Could not reach {name}",
+        "dismiss": "Dismiss"
+    },
+    "notifications": {
+        "title": "Notifications",
+        "description": "Every enabled channel is told when a monitor goes down and when it recovers.",
+        "new": "New channel",
+        "back": "Notifications",
+        "sendTest": "Send test",
+        "edit": "Edit",
+        "disabled": "Disabled",
+        "empty": {
+            "title": "No channels yet",
+            "description": "Add a channel to hear about downtime in Slack, Discord, Telegram, by email or through a webhook."
+        },
+        "create": {
+            "title": "New channel",
+            "submit": "Create channel"
+        },
+        "edit_": {
+            "title": "Edit channel",
+            "submit": "Save changes"
+        },
+        "kind": {
+            "email": "Email",
+            "slack": "Slack",
+            "discord": "Discord",
+            "telegram": "Telegram",
+            "webhook": "Webhook"
+        },
+        "kindDescription": {
+            "email": "A message to an inbox",
+            "slack": "An incoming webhook",
+            "discord": "A channel webhook",
+            "telegram": "A bot in a chat",
+            "webhook": "JSON to your own URL"
+        },
+        "form": {
+            "where": "Where to send",
+            "name": "Name",
+            "namePlaceholder": "Ops channel",
+            "to": "Email address",
+            "toHint": "Sent through the mail service configured for this installation.",
+            "webhookUrl": "Webhook URL",
+            "slackHint": "Create an incoming webhook in Slack and paste its URL.",
+            "discordHint": "Channel settings → Integrations → Webhooks → Copy webhook URL.",
+            "botToken": "Bot token",
+            "botTokenHint": "From @BotFather.",
+            "chatId": "Chat ID",
+            "chatIdHint": "The chat, group or channel the bot posts to.",
+            "url": "URL",
+            "urlHint": "Receives a POST with the event, title, body and monitor as JSON.",
+            "enabled": "Send alerts to this channel"
+        },
+        "danger": {
+            "delete": "Delete channel",
+            "deleteDescription": "Stop sending alerts here and remove the channel.",
+            "confirmTitle": "Delete {name}?",
+            "confirmDescription": "This channel will no longer receive alerts. This cannot be undone.",
+            "confirm": "Delete"
+        },
+        "cancel": "Cancel"
     }
 }

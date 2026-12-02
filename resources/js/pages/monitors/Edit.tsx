@@ -2,7 +2,8 @@ import { router } from '@inertiajs/react';
 import { Check, Copy } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
-import { MonitorForm, Section } from '@/components/monitor-form';
+import { MonitorForm } from '@/components/monitor-form';
+import { Section } from '@/components/section';
 import {
     AlertDialog,
     AlertDialogAction,
