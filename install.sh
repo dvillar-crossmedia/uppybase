@@ -123,6 +123,8 @@ cat <<EOF
 uppybase is running at $URL
 
   First time? Open $URL/setup to create your admin account.
+  Opening it on another address, such as a server IP or a domain? Set APP_URL in
+  $INSTALL_DIR/.env to that address and run: docker compose up -d
 
   Manage it from $INSTALL_DIR:
     docker compose logs -f     follow the logs

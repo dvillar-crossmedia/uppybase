@@ -19,6 +19,8 @@ COPY Cargo.toml Cargo.lock build.rs ./
 COPY .cargo ./.cargo
 COPY database ./database
 COPY src ./src
+# The API reference is compiled into the binary.
+COPY resources/openapi.json ./resources/openapi.json
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/app/target \
@@ -37,7 +39,8 @@ COPY resources/views ./resources/views
 COPY public ./public
 COPY --from=assets /app/public/build ./public/build
 USER uppybase
-ENV APP_ENV=production \
+ENV APP_NAME=uppybase \
+    APP_ENV=production \
     APP_DEBUG=false \
     LOG_CHANNEL=stderr \
     INERTIA_SSR=false \
