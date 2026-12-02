@@ -91,6 +91,10 @@ docker compose exec -T postgres pg_restore -U uppybase -d uppybase --clean --if-
 
 Keep `.env` with your backups: without its `APP_KEY`, encrypted values in the dump cannot be read.
 
+### REST API
+
+Everything an admin sets up can also be scripted through the REST API at `/api/v1`, with a key from **Settings → API keys**. Its reference is linked from that page; the OpenAPI 3.1 document is [`resources/openapi.json`](resources/openapi.json), also served at `/api/v1/openapi.json`.
+
 ## Code of Conduct
 
 In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).

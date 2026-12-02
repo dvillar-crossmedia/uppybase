@@ -1,0 +1,90 @@
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use serde::Serialize;
+
+use crate::actions::status_pages as status_page_actions;
+use crate::http::handlers::public_status_pages;
+use crate::http::handlers::status_pages::StatusPageForm;
+use crate::models::{Monitor, StatusPage};
+
+#[derive(Serialize)]
+pub struct StatusPageResource {
+    id: Uuid,
+    name: String,
+    slug: String,
+    description: Option<String>,
+    published: bool,
+    /// Where visitors see the page while it is published.
+    url: String,
+    monitor_ids: Vec<Uuid>,
+    created_at: Timestamp,
+    updated_at: Timestamp,
+}
+
+impl StatusPageResource {
+    /// Expects the page's monitors to be loaded.
+    pub fn new(page: StatusPage) -> laravel::Result<Self> {
+        let mut monitors: Vec<&Monitor> = page.monitors.iter().collect();
+        monitors.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+
+        Ok(Self {
+            url: route!(public_status_pages::show, &page.slug)?,
+            monitor_ids: monitors.iter().map(|monitor| monitor.id).collect(),
+            id: page.id,
+            name: page.name,
+            slug: page.slug,
+            description: page.description,
+            published: page.published,
+            created_at: page.created_at,
+            updated_at: page.updated_at,
+        })
+    }
+
+    async fn load(mut page: StatusPage) -> laravel::Result<Self> {
+        page.load(StatusPage::monitors).await?;
+
+        Self::new(page)
+    }
+}
+
+pub async fn index() -> laravel::Result<Json<Vec<StatusPageResource>>> {
+    let pages = StatusPage::query()
+        .with(StatusPage::monitors)
+        .order_by(StatusPage::name.asc())
+        .order_by(StatusPage::id.asc())
+        .get()
+        .await?;
+
+    Ok(Json(
+        pages
+            .into_iter()
+            .map(StatusPageResource::new)
+            .collect::<laravel::Result<_>>()?,
+    ))
+}
+
+pub async fn store(Valid(form): Valid<StatusPageForm>) -> laravel::Result<(StatusCode, Json<StatusPageResource>)> {
+    let page = status_page_actions::create(form.settings()).await?;
+
+    Ok((StatusCode::CREATED, Json(StatusPageResource::load(page).await?)))
+}
+
+pub async fn show(status_page: StatusPage) -> laravel::Result<Json<StatusPageResource>> {
+    Ok(Json(StatusPageResource::load(status_page).await?))
+}
+
+pub async fn update(
+    status_page: StatusPage,
+    Valid(form): Valid<StatusPageForm>,
+) -> laravel::Result<Json<StatusPageResource>> {
+    let page = status_page_actions::update(status_page, form.settings()).await?;
+
+    Ok(Json(StatusPageResource::load(page).await?))
+}
+
+pub async fn destroy(status_page: StatusPage) -> laravel::Result<StatusCode> {
+    status_page_actions::delete(status_page).await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}

@@ -105,6 +105,38 @@ pub async fn daily_history(monitor_ids: &[Uuid], days: i64) -> laravel::Result<H
     Ok(into_history(monitor_ids, rows, oldest, days, DAY))
 }
 
+/// What a run of buckets adds up to.
+pub struct Totals {
+    pub checks: i64,
+    pub failures: i64,
+    /// The share of checks that passed, from 0 to 1, or `None` without checks.
+    pub uptime: Option<f64>,
+    /// The average response time of the passing checks.
+    pub avg_response_ms: Option<i64>,
+}
+
+pub fn totals(buckets: &[Bucket]) -> Totals {
+    let checks: i64 = buckets.iter().map(|bucket| bucket.checks).sum();
+    let failures: i64 = buckets.iter().map(|bucket| bucket.failures).sum();
+
+    let timed: Vec<&Bucket> = buckets
+        .iter()
+        .filter(|bucket| bucket.avg_response_ms.is_some())
+        .collect();
+    let timed_checks: i64 = timed.iter().map(|bucket| bucket.checks - bucket.failures).sum();
+    let total_ms: i64 = timed
+        .iter()
+        .map(|bucket| bucket.avg_response_ms.unwrap_or(0) * (bucket.checks - bucket.failures))
+        .sum();
+
+    Totals {
+        checks,
+        failures,
+        uptime: (checks > 0).then(|| (checks - failures) as f64 / checks as f64),
+        avg_response_ms: (timed_checks > 0).then(|| total_ms / timed_checks),
+    }
+}
+
 fn into_history(
     monitor_ids: &[Uuid],
     rows: Vec<BucketRow>,

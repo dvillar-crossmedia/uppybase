@@ -1,5 +1,7 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::prelude::*;
 use laravel::{Application, inertia, model};
+use serde_json::json;
 
 use crate::config::mail::Smtp;
 use crate::config::proxies::Proxies;
@@ -31,6 +33,24 @@ pub fn configure() -> ApplicationBuilder {
 
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
+            });
+        })
+        .with_errors(|errors, _| {
+            // A wrong method is refused before any route matches, so an API client would otherwise get an HTML page...
+            errors.respond(|response, _error, request| {
+                let is_html = response
+                    .headers()
+                    .get("content-type")
+                    .is_some_and(|value| value.as_bytes().starts_with(b"text/html"));
+
+                if !request.path().starts_with("/api/") || !is_html {
+                    return response;
+                }
+
+                let status = response.status();
+                let message = status.canonical_reason().unwrap_or("Error");
+
+                (status, Json(json!({ "message": message }))).into_response()
             });
         })
         .with_services(|app| {

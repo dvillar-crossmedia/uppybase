@@ -1,5 +1,5 @@
-import { router, useForm } from '@inertiajs/react';
-import { KeyRound, Plus } from 'lucide-react';
+import { Link, router, useForm } from '@inertiajs/react';
+import { BookOpen, KeyRound, Plus } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { CopyField } from '@/components/copy-field';
@@ -70,6 +70,12 @@ export default function ApiKeys({ keys }: { keys: ApiKey[] }) {
                     ))}
                 </ul>
             )}
+            <Link
+                href="/settings/api-reference"
+                className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+                <BookOpen className="size-4" /> {t('apiKeys.referenceLink')}
+            </Link>
         </SettingsLayout>
     );
 }

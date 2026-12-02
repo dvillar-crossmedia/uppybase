@@ -29,7 +29,7 @@ pub enum Range {
 }
 
 impl Range {
-    fn buckets(self) -> (i64, i64) {
+    pub fn buckets(self) -> (i64, i64) {
         match self {
             Range::Day => (15 * 60, 96),
             Range::Week => (2 * 60 * 60, 84),
@@ -326,18 +326,7 @@ fn form_values(monitor: &Monitor) -> Value {
 }
 
 fn summarize(monitor: &Monitor, buckets: Vec<Bucket>) -> MonitorSummary {
-    let checks: i64 = buckets.iter().map(|bucket| bucket.checks).sum();
-    let failures: i64 = buckets.iter().map(|bucket| bucket.failures).sum();
-
-    let timed: Vec<&Bucket> = buckets
-        .iter()
-        .filter(|bucket| bucket.avg_response_ms.is_some())
-        .collect();
-    let timed_checks: i64 = timed.iter().map(|bucket| bucket.checks - bucket.failures).sum();
-    let total_ms: i64 = timed
-        .iter()
-        .map(|bucket| bucket.avg_response_ms.unwrap_or(0) * (bucket.checks - bucket.failures))
-        .sum();
+    let totals = uptime::totals(&buckets);
 
     MonitorSummary {
         id: monitor.id,
@@ -349,10 +338,10 @@ fn summarize(monitor: &Monitor, buckets: Vec<Bucket>) -> MonitorSummary {
         last_checked_at: monitor.last_checked_at,
         status_changed_at: monitor.status_changed_at,
         interval_seconds: monitor.interval_seconds,
-        checks,
-        failures,
-        uptime: (checks > 0).then(|| (checks - failures) as f64 / checks as f64),
-        avg_response_ms: (timed_checks > 0).then(|| total_ms / timed_checks),
+        checks: totals.checks,
+        failures: totals.failures,
+        uptime: totals.uptime,
+        avg_response_ms: totals.avg_response_ms,
         buckets,
     }
 }

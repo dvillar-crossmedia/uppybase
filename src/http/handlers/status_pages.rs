@@ -1,11 +1,9 @@
-use laravel::cache;
 use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::invalid;
 use serde_json::{Value, json};
 
+use crate::actions::status_pages::{self as status_page_actions, StatusPageSettings};
 use crate::http::toast;
 use crate::models::{Monitor, StatusPage};
 
@@ -19,10 +17,8 @@ pub struct StatusPageForm {
     slug: String,
     #[validate(max_length(500))]
     description: Option<String>,
-    #[serde(default)]
-    published: bool,
-    #[serde(default)]
-    monitor_ids: Vec<Uuid>,
+    published: Option<bool>,
+    monitor_ids: Option<Vec<Uuid>>,
 }
 
 pub async fn index() -> laravel::Result<Page> {
@@ -60,17 +56,7 @@ pub async fn create() -> laravel::Result<Page> {
 }
 
 pub async fn store(Valid(form): Valid<StatusPageForm>) -> laravel::Result<Redirect> {
-    form.ensure_slug_is_free(None).await?;
-
-    let page = create!(StatusPage {
-        name: &form.name,
-        slug: &form.slug,
-        description: form.description.clone(),
-        published: form.published,
-    })
-    .await?;
-
-    page.monitors().sync(&form.existing_monitor_ids().await?).await?;
+    let page = status_page_actions::create(form.settings()).await?;
 
     toast::success("status_page_created", &page.name)?;
 
@@ -102,19 +88,8 @@ pub async fn edit(status_page: StatusPage) -> laravel::Result<Page> {
     ))
 }
 
-pub async fn update(mut status_page: StatusPage, Valid(form): Valid<StatusPageForm>) -> laravel::Result<Redirect> {
-    form.ensure_slug_is_free(Some(status_page.id)).await?;
-
-    update!(status_page {
-        name: &form.name,
-        slug: &form.slug,
-        description: form.description.clone(),
-        published: form.published,
-    })
-    .await?;
-
-    status_page.monitors().sync(&form.existing_monitor_ids().await?).await?;
-    cache::forget(&status_page.cache_key()).await?;
+pub async fn update(status_page: StatusPage, Valid(form): Valid<StatusPageForm>) -> laravel::Result<Redirect> {
+    let status_page = status_page_actions::update(status_page, form.settings()).await?;
 
     toast::success("status_page_updated", &status_page.name)?;
 
@@ -122,31 +97,21 @@ pub async fn update(mut status_page: StatusPage, Valid(form): Valid<StatusPageFo
 }
 
 pub async fn destroy(status_page: StatusPage) -> laravel::Result<Redirect> {
-    cache::forget(&status_page.cache_key()).await?;
     toast::success("status_page_deleted", &status_page.name)?;
-    status_page.delete().await?;
+    status_page_actions::delete(status_page).await?;
 
     Ok(redirect!(index))
 }
 
 impl StatusPageForm {
-    async fn ensure_slug_is_free(&self, own_id: Option<Uuid>) -> laravel::Result<()> {
-        let holder = StatusPage::first_where(StatusPage::slug.eq(&self.slug)).await?;
-
-        if holder.is_some_and(|page| Some(page.id) != own_id) {
-            invalid!(slug => "This address is already used by another status page.");
+    pub fn settings(self) -> StatusPageSettings {
+        StatusPageSettings {
+            name: self.name,
+            slug: self.slug,
+            description: self.description,
+            published: self.published,
+            monitor_ids: self.monitor_ids,
         }
-
-        Ok(())
-    }
-
-    // Ids of monitors deleted while the form was open are dropped instead of failing the save...
-    async fn existing_monitor_ids(&self) -> laravel::Result<Vec<Uuid>> {
-        Ok(Monitor::find_many(self.monitor_ids.clone())
-            .await?
-            .iter()
-            .map(|monitor| monitor.id)
-            .collect())
     }
 }
 

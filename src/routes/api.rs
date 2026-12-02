@@ -4,7 +4,10 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::http::guards::ApiKeys;
-use crate::http::handlers::api::{check_results, monitor_pauses, monitors};
+use crate::http::handlers::api::{
+    check_results, incidents, monitor_incidents, monitor_pauses, monitor_uptime, monitors, notification_channel_tests,
+    notification_channels, openapi, status_pages,
+};
 use crate::http::handlers::heartbeats;
 use crate::http::middleware::require_admin;
 
@@ -12,6 +15,8 @@ pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
 
     route.post("/push/{token}", heartbeats::store);
+    route.get("/v1/openapi.json", openapi::show);
+    route.fallback(async || laravel::abort(404));
 
     route
         .prefix("/v1")
@@ -21,6 +26,16 @@ pub fn routes(route: &mut Router) {
             route.get("/monitors", monitors::index);
             route.get("/monitors/{monitor}", monitors::show);
             route.get("/monitors/{monitor}/results", check_results::index);
+            route.get("/monitors/{monitor}/incidents", monitor_incidents::index);
+            route.get("/monitors/{monitor}/uptime", monitor_uptime::show);
+            route.get("/incidents", incidents::index);
+            route.get("/status-pages", status_pages::index);
+            route.get("/status-pages/{status_page}", status_pages::show);
+            route.get("/notification-channels", notification_channels::index);
+            route.get(
+                "/notification-channels/{notification_channel}",
+                notification_channels::show,
+            );
 
             // A key acts as the person who made it, so a viewer's key can read but not change...
             route.middleware(require_admin).group(|route| {
@@ -29,6 +44,22 @@ pub fn routes(route: &mut Router) {
                 route.delete("/monitors/{monitor}", monitors::destroy);
                 route.post("/monitors/{monitor}/pause", monitor_pauses::store);
                 route.delete("/monitors/{monitor}/pause", monitor_pauses::destroy);
+                route.post("/status-pages", status_pages::store);
+                route.put("/status-pages/{status_page}", status_pages::update);
+                route.delete("/status-pages/{status_page}", status_pages::destroy);
+                route.post("/notification-channels", notification_channels::store);
+                route.put(
+                    "/notification-channels/{notification_channel}",
+                    notification_channels::update,
+                );
+                route.delete(
+                    "/notification-channels/{notification_channel}",
+                    notification_channels::destroy,
+                );
+                route.post(
+                    "/notification-channels/{notification_channel}/test",
+                    notification_channel_tests::store,
+                );
             });
         });
 }

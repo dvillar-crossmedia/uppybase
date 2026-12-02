@@ -1,11 +1,10 @@
 use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::invalid;
 use serde_json::{Value, json};
 
+use crate::actions::notification_channels::{self as channel_actions, ChannelSettings, Destination};
 use crate::http::toast;
-use crate::models::{ChannelConfig, ChannelKind, NotificationChannel};
+use crate::models::{ChannelKind, NotificationChannel};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -13,8 +12,7 @@ pub struct ChannelForm {
     #[validate(required, max_length(255))]
     name: String,
     kind: ChannelKind,
-    #[serde(default)]
-    enabled: bool,
+    enabled: Option<bool>,
 
     #[validate(email, max_length(255))]
     to: Option<String>,
@@ -46,17 +44,9 @@ pub async fn create() -> Page {
 }
 
 pub async fn store(Valid(form): Valid<ChannelForm>) -> laravel::Result<Redirect> {
-    let config = form.config()?;
+    let channel = channel_actions::create(form.settings()).await?;
 
-    create!(NotificationChannel {
-        name: &form.name,
-        kind: form.kind,
-        config,
-        enabled: form.enabled,
-    })
-    .await?;
-
-    toast::success("channel_created", &form.name)?;
+    toast::success("channel_created", &channel.name)?;
 
     Ok(redirect!(index))
 }
@@ -65,18 +55,10 @@ pub async fn edit(channel: NotificationChannel) -> Page {
     inertia::render("notifications/Edit", props! { channel => form_values(&channel) })
 }
 
-pub async fn update(mut channel: NotificationChannel, Valid(form): Valid<ChannelForm>) -> laravel::Result<Redirect> {
-    let config = form.config()?;
+pub async fn update(channel: NotificationChannel, Valid(form): Valid<ChannelForm>) -> laravel::Result<Redirect> {
+    let channel = channel_actions::update(channel, form.settings()).await?;
 
-    update!(channel {
-        name: &form.name,
-        kind: form.kind,
-        config,
-        enabled: form.enabled,
-    })
-    .await?;
-
-    toast::success("channel_updated", &form.name)?;
+    toast::success("channel_updated", &channel.name)?;
 
     Ok(redirect!(index))
 }
@@ -89,47 +71,18 @@ pub async fn destroy(channel: NotificationChannel) -> laravel::Result<Redirect> 
 }
 
 impl ChannelForm {
-    fn config(&self) -> laravel::Result<ChannelConfig> {
-        let config = match self.kind {
-            ChannelKind::Email => {
-                let Some(to) = self.to.clone() else {
-                    invalid!(to => "The email address field is required.");
-                };
-
-                ChannelConfig::Email { to }
-            }
-            ChannelKind::Slack => ChannelConfig::Slack {
-                webhook_url: self.required_webhook_url()?,
-            },
-            ChannelKind::Discord => ChannelConfig::Discord {
-                webhook_url: self.required_webhook_url()?,
-            },
-            ChannelKind::Telegram => {
-                let Some(bot_token) = self.bot_token.clone() else {
-                    invalid!(bot_token => "The bot token field is required.");
-                };
-                let Some(chat_id) = self.chat_id.clone() else {
-                    invalid!(chat_id => "The chat ID field is required.");
-                };
-
-                ChannelConfig::Telegram { bot_token, chat_id }
-            }
-            ChannelKind::Webhook => {
-                let Some(url) = self.url.clone() else {
-                    invalid!(url => "The URL field is required.");
-                };
-
-                ChannelConfig::Webhook { url }
-            }
-        };
-
-        Ok(config)
-    }
-
-    fn required_webhook_url(&self) -> laravel::Result<String> {
-        match &self.webhook_url {
-            Some(url) => Ok(url.clone()),
-            None => invalid!(webhook_url => "The webhook URL field is required."),
+    pub fn settings(self) -> ChannelSettings {
+        ChannelSettings {
+            name: self.name,
+            kind: self.kind,
+            enabled: self.enabled,
+            destination: Some(Destination {
+                to: self.to,
+                webhook_url: self.webhook_url,
+                url: self.url,
+                bot_token: self.bot_token,
+                chat_id: self.chat_id,
+            }),
         }
     }
 }

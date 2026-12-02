@@ -1,0 +1,1458 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "uppybase API",
+        "version": "1",
+        "summary": "Script everything an admin can set up in uppybase: monitors, status pages, notification channels, and read back results, incidents and uptime.",
+        "description": "## Authentication\n\nCreate a key under **Settings → API keys** and send it as a bearer token: `Authorization: Bearer uppy_…`. A key acts as the person who created it. Keys of admins may read and change everything; keys of viewers may only read, and get `403` on every write.\n\n## Requests and responses\n\nSend and receive JSON. Ids are UUIDs (version 7) and times are RFC 3339 timestamps in UTC. `PUT` replaces the fields a resource's form has: a required field must be sent again, and an optional field you leave out is cleared unless its description says it is kept.\n\n## Errors\n\nEvery error is JSON with a `message`: `400` for a body that is not JSON, `401` for a missing or unknown key, `403` when a viewer's key tries to change something, `404` for an unknown id or path, `405` for a method a path does not support, `422` with an `errors` object holding each invalid field's messages, and `429` when the rate limit is exhausted.\n\n## Rate limit\n\nEach person may make 120 requests per minute across all of their keys. Every response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`; a `429` also carries `Retry-After` in seconds. The limit refills steadily rather than all at once.\n\n## Pagination\n\nLists that grow without bound (check results and incidents) are paginated with opaque cursors, newest first. A page holds `data` and the links to its neighbours: follow `next_page_url` until it is `null`. `per_page` sets the page size (1–200, 50 by default). New rows arriving while you page never shift or repeat rows. Lists that stay small (monitors, status pages, notification channels) are plain arrays.\n\n## Query parameters\n\nAn invalid `per_page`, `open` or `range` falls back to its default instead of failing the request, so check the page's `per_page` if it matters. `since` is the exception: it is rejected with `422`, because silently ignoring it would return far more than asked for.",
+        "license": {
+            "name": "MIT",
+            "identifier": "MIT"
+        }
+    },
+    "servers": [
+        {
+            "url": "https://uptime.example.com",
+            "description": "Replaced with this installation's address when the document is served."
+        }
+    ],
+    "security": [
+        {
+            "apiKey": []
+        }
+    ],
+    "tags": [
+        {
+            "name": "Monitors",
+            "description": "What uppybase checks, how often, and how."
+        },
+        {
+            "name": "Check results",
+            "description": "Every individual check of a monitor."
+        },
+        {
+            "name": "Incidents",
+            "description": "Stretches of downtime, from the check that marked a monitor down to its recovery."
+        },
+        {
+            "name": "Uptime",
+            "description": "A monitor's availability and response times over a period, as its dashboard page shows them."
+        },
+        {
+            "name": "Status pages",
+            "description": "Public pages that show the state of chosen monitors."
+        },
+        {
+            "name": "Notification channels",
+            "description": "Where alerts go. Webhook URLs and bot tokens are secrets: they are stored encrypted, accepted on write and never returned."
+        },
+        {
+            "name": "Push",
+            "description": "How a push monitor's service reports in."
+        },
+        {
+            "name": "Meta",
+            "description": "This document."
+        }
+    ],
+    "paths": {
+        "/api/v1/monitors": {
+            "get": {
+                "tags": ["Monitors"],
+                "operationId": "listMonitors",
+                "summary": "List monitors",
+                "description": "Every monitor, ordered by name.",
+                "responses": {
+                    "200": {
+                        "description": "The monitors.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": { "$ref": "#/components/schemas/Monitor" }
+                                }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            },
+            "post": {
+                "tags": ["Monitors"],
+                "operationId": "createMonitor",
+                "summary": "Create a monitor",
+                "description": "Admins only. The monitor is checked for the first time right away; a push monitor instead waits one interval plus its timeout for its first heartbeat.",
+                "requestBody": { "$ref": "#/components/requestBodies/MonitorInput" },
+                "responses": {
+                    "201": {
+                        "description": "The new monitor.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Monitor" }
+                            }
+                        }
+                    },
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "403": { "$ref": "#/components/responses/Forbidden" },
+                    "422": { "$ref": "#/components/responses/ValidationFailed" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            }
+        },
+        "/api/v1/monitors/{monitor}": {
+            "parameters": [{ "$ref": "#/components/parameters/Monitor" }],
+            "get": {
+                "tags": ["Monitors"],
+                "operationId": "getMonitor",
+                "summary": "Get a monitor",
+                "responses": {
+                    "200": {
+                        "description": "The monitor.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Monitor" }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            },
+            "put": {
+                "tags": ["Monitors"],
+                "operationId": "updateMonitor",
+                "summary": "Update a monitor",
+                "description": "Admins only. Replaces the monitor's settings; `interval_seconds`, `timeout_seconds` and `retries` fall back to their defaults when left out. A push monitor keeps its push URL.",
+                "requestBody": { "$ref": "#/components/requestBodies/MonitorInput" },
+                "responses": {
+                    "200": {
+                        "description": "The updated monitor.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Monitor" }
+                            }
+                        }
+                    },
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "403": { "$ref": "#/components/responses/Forbidden" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "422": { "$ref": "#/components/responses/ValidationFailed" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            },
+            "delete": {
+                "tags": ["Monitors"],
+                "operationId": "deleteMonitor",
+                "summary": "Delete a monitor",
+                "description": "Admins only. Also deletes its results and incidents.",
+                "responses": {
+                    "204": { "description": "The monitor is gone." },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "403": { "$ref": "#/components/responses/Forbidden" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            }
+        },
+        "/api/v1/monitors/{monitor}/pause": {
+            "parameters": [{ "$ref": "#/components/parameters/Monitor" }],
+            "post": {
+                "tags": ["Monitors"],
+                "operationId": "pauseMonitor",
+                "summary": "Pause a monitor",
+                "description": "Admins only. A paused monitor is not checked and raises no alerts.",
+                "responses": {
+                    "200": {
+                        "description": "The paused monitor.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Monitor" }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "403": { "$ref": "#/components/responses/Forbidden" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            },
+            "delete": {
+                "tags": ["Monitors"],
+                "operationId": "resumeMonitor",
+                "summary": "Resume a monitor",
+                "description": "Admins only. The monitor is checked again right away.",
+                "responses": {
+                    "200": {
+                        "description": "The resumed monitor.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Monitor" }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "403": { "$ref": "#/components/responses/Forbidden" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            }
+        },
+        "/api/v1/monitors/{monitor}/results": {
+            "parameters": [{ "$ref": "#/components/parameters/Monitor" }],
+            "get": {
+                "tags": ["Check results"],
+                "operationId": "listCheckResults",
+                "summary": "List a monitor's check results",
+                "description": "Newest first, one page at a time. Results older than the retention period are pruned; the uptime endpoint still covers them through daily rollups.",
+                "parameters": [
+                    { "$ref": "#/components/parameters/PerPage" },
+                    { "$ref": "#/components/parameters/Cursor" },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "deprecated": true,
+                        "description": "Returns the newest `limit` results (1–500) as a bare array instead of a page, as this endpoint did before it was paginated. Use `per_page` instead.",
+                        "schema": { "type": "integer", "minimum": 1, "maximum": 500 }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of results, or a bare array when `limit` is given.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        { "$ref": "#/components/schemas/CheckResultPage" },
+                                        {
+                                            "type": "array",
+                                            "deprecated": true,
+                                            "items": { "$ref": "#/components/schemas/CheckResult" }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            }
+        },
+        "/api/v1/monitors/{monitor}/incidents": {
+            "parameters": [{ "$ref": "#/components/parameters/Monitor" }],
+            "get": {
+                "tags": ["Incidents"],
+                "operationId": "listMonitorIncidents",
+                "summary": "List a monitor's incidents",
+                "description": "Newest first, one page at a time.",
+                "parameters": [
+                    { "$ref": "#/components/parameters/Open" },
+                    { "$ref": "#/components/parameters/Since" },
+                    { "$ref": "#/components/parameters/PerPage" },
+                    { "$ref": "#/components/parameters/Cursor" }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of incidents.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/IncidentPage" }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "422": { "$ref": "#/components/responses/ValidationFailed" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            }
+        },
+        "/api/v1/monitors/{monitor}/uptime": {
+            "parameters": [{ "$ref": "#/components/parameters/Monitor" }],
+            "get": {
+                "tags": ["Uptime"],
+                "operationId": "getMonitorUptime",
+                "summary": "Get a monitor's uptime",
+                "description": "Availability and response times over a period, split into clock-aligned buckets. These are the figures of the monitor's dashboard page.",
+                "parameters": [
+                    {
+                        "name": "range",
+                        "in": "query",
+                        "description": "The period: `24h` in 96 buckets of 15 minutes, `7d` in 84 buckets of 2 hours, or `30d` in 90 buckets of 8 hours.",
+                        "schema": { "$ref": "#/components/schemas/UptimeRange" }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The monitor's uptime.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Uptime" }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            }
+        },
+        "/api/v1/incidents": {
+            "get": {
+                "tags": ["Incidents"],
+                "operationId": "listIncidents",
+                "summary": "List incidents of all monitors",
+                "description": "Newest first, one page at a time.",
+                "parameters": [
+                    { "$ref": "#/components/parameters/Open" },
+                    { "$ref": "#/components/parameters/Since" },
+                    { "$ref": "#/components/parameters/PerPage" },
+                    { "$ref": "#/components/parameters/Cursor" }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of incidents.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/IncidentPage" }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "422": { "$ref": "#/components/responses/ValidationFailed" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            }
+        },
+        "/api/v1/status-pages": {
+            "get": {
+                "tags": ["Status pages"],
+                "operationId": "listStatusPages",
+                "summary": "List status pages",
+                "description": "Every status page, ordered by name, published or not.",
+                "responses": {
+                    "200": {
+                        "description": "The status pages.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": { "$ref": "#/components/schemas/StatusPage" }
+                                }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            },
+            "post": {
+                "tags": ["Status pages"],
+                "operationId": "createStatusPage",
+                "summary": "Create a status page",
+                "description": "Admins only.",
+                "requestBody": { "$ref": "#/components/requestBodies/StatusPageInput" },
+                "responses": {
+                    "201": {
+                        "description": "The new status page.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/StatusPage" }
+                            }
+                        }
+                    },
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "403": { "$ref": "#/components/responses/Forbidden" },
+                    "422": { "$ref": "#/components/responses/ValidationFailed" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            }
+        },
+        "/api/v1/status-pages/{status_page}": {
+            "parameters": [{ "$ref": "#/components/parameters/StatusPage" }],
+            "get": {
+                "tags": ["Status pages"],
+                "operationId": "getStatusPage",
+                "summary": "Get a status page",
+                "responses": {
+                    "200": {
+                        "description": "The status page.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/StatusPage" }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            },
+            "put": {
+                "tags": ["Status pages"],
+                "operationId": "updateStatusPage",
+                "summary": "Update a status page",
+                "description": "Admins only. `published` and `monitor_ids` keep their current values when left out.",
+                "requestBody": { "$ref": "#/components/requestBodies/StatusPageInput" },
+                "responses": {
+                    "200": {
+                        "description": "The updated status page.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/StatusPage" }
+                            }
+                        }
+                    },
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "403": { "$ref": "#/components/responses/Forbidden" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "422": { "$ref": "#/components/responses/ValidationFailed" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            },
+            "delete": {
+                "tags": ["Status pages"],
+                "operationId": "deleteStatusPage",
+                "summary": "Delete a status page",
+                "description": "Admins only. Its monitors are kept.",
+                "responses": {
+                    "204": { "description": "The status page is gone." },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "403": { "$ref": "#/components/responses/Forbidden" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            }
+        },
+        "/api/v1/notification-channels": {
+            "get": {
+                "tags": ["Notification channels"],
+                "operationId": "listNotificationChannels",
+                "summary": "List notification channels",
+                "description": "Every channel, ordered by name, without its secrets.",
+                "responses": {
+                    "200": {
+                        "description": "The channels.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": { "$ref": "#/components/schemas/NotificationChannel" }
+                                }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            },
+            "post": {
+                "tags": ["Notification channels"],
+                "operationId": "createNotificationChannel",
+                "summary": "Create a notification channel",
+                "description": "Admins only. Send the destination fields of the channel's kind; the response never repeats them.",
+                "requestBody": { "$ref": "#/components/requestBodies/NotificationChannelInput" },
+                "responses": {
+                    "201": {
+                        "description": "The new channel.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/NotificationChannel" }
+                            }
+                        }
+                    },
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "403": { "$ref": "#/components/responses/Forbidden" },
+                    "422": { "$ref": "#/components/responses/ValidationFailed" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            }
+        },
+        "/api/v1/notification-channels/{notification_channel}": {
+            "parameters": [{ "$ref": "#/components/parameters/NotificationChannel" }],
+            "get": {
+                "tags": ["Notification channels"],
+                "operationId": "getNotificationChannel",
+                "summary": "Get a notification channel",
+                "responses": {
+                    "200": {
+                        "description": "The channel, without its secrets.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/NotificationChannel" }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            },
+            "put": {
+                "tags": ["Notification channels"],
+                "operationId": "updateNotificationChannel",
+                "summary": "Update a notification channel",
+                "description": "Admins only. To rename, enable or disable a channel without handling its secrets, send `name` and the unchanged `kind` without any destination fields: the stored destination is kept. Sending any destination field, or a different `kind`, replaces the destination, so send all fields its kind needs. `enabled` keeps its current value when left out.",
+                "requestBody": { "$ref": "#/components/requestBodies/NotificationChannelInput" },
+                "responses": {
+                    "200": {
+                        "description": "The updated channel.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/NotificationChannel" }
+                            }
+                        }
+                    },
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "403": { "$ref": "#/components/responses/Forbidden" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "422": { "$ref": "#/components/responses/ValidationFailed" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            },
+            "delete": {
+                "tags": ["Notification channels"],
+                "operationId": "deleteNotificationChannel",
+                "summary": "Delete a notification channel",
+                "description": "Admins only.",
+                "responses": {
+                    "204": { "description": "The channel is gone." },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "403": { "$ref": "#/components/responses/Forbidden" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            }
+        },
+        "/api/v1/notification-channels/{notification_channel}/test": {
+            "parameters": [{ "$ref": "#/components/parameters/NotificationChannel" }],
+            "post": {
+                "tags": ["Notification channels"],
+                "operationId": "testNotificationChannel",
+                "summary": "Send a test notification",
+                "description": "Admins only. Sends a test alert through the channel right away, even while it is disabled, and waits for the destination to accept it.",
+                "responses": {
+                    "200": {
+                        "description": "The destination accepted the test notification.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["delivered"],
+                                    "properties": {
+                                        "delivered": { "const": true }
+                                    }
+                                },
+                                "example": { "delivered": true }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthenticated" },
+                    "403": { "$ref": "#/components/responses/Forbidden" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" },
+                    "502": {
+                        "description": "The destination refused the notification or could not be reached. The message names the kind of failure but never the destination, which would reveal its secret.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Error" },
+                                "example": {
+                                    "message": "The test notification could not be delivered: the destination answered with HTTP 404."
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/openapi.json": {
+            "get": {
+                "tags": ["Meta"],
+                "operationId": "getOpenApiDocument",
+                "summary": "Get this document",
+                "description": "Needs no key. `servers` names this installation.",
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "This OpenAPI document.",
+                        "content": {
+                            "application/json": {
+                                "schema": { "type": "object" }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/push/{token}": {
+            "post": {
+                "tags": ["Push"],
+                "operationId": "pushHeartbeat",
+                "summary": "Send a heartbeat",
+                "description": "Needs no key: the token in the URL identifies the push monitor, so treat the URL as a secret. Each heartbeat records a successful check and moves the deadline to one interval plus the timeout from now; silence past the deadline marks the monitor down. Copy the URL from the monitor's `push_url`. Not rate limited.",
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "description": "The push monitor's token.",
+                        "schema": { "type": "string" }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The heartbeat was recorded.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["ok"],
+                                    "properties": {
+                                        "ok": { "const": true }
+                                    }
+                                },
+                                "example": { "ok": true }
+                            }
+                        }
+                    },
+                    "404": { "$ref": "#/components/responses/NotFound" }
+                }
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "apiKey": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "uppy_…",
+                "description": "An API key from Settings → API keys. It acts as the person who created it."
+            }
+        },
+        "parameters": {
+            "Monitor": {
+                "name": "monitor",
+                "in": "path",
+                "required": true,
+                "description": "The monitor's id.",
+                "schema": { "$ref": "#/components/schemas/Id" }
+            },
+            "StatusPage": {
+                "name": "status_page",
+                "in": "path",
+                "required": true,
+                "description": "The status page's id.",
+                "schema": { "$ref": "#/components/schemas/Id" }
+            },
+            "NotificationChannel": {
+                "name": "notification_channel",
+                "in": "path",
+                "required": true,
+                "description": "The channel's id.",
+                "schema": { "$ref": "#/components/schemas/Id" }
+            },
+            "PerPage": {
+                "name": "per_page",
+                "in": "query",
+                "description": "How many items a page holds.",
+                "schema": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 }
+            },
+            "Cursor": {
+                "name": "cursor",
+                "in": "query",
+                "description": "Where the page starts, as given by a previous page's `next_cursor` or `prev_cursor`. Without it, or with a cursor that is not valid, the first page is returned.",
+                "schema": { "type": "string" }
+            },
+            "Open": {
+                "name": "open",
+                "in": "query",
+                "description": "Only incidents that are not resolved yet.",
+                "schema": { "type": "boolean", "default": false }
+            },
+            "Since": {
+                "name": "since",
+                "in": "query",
+                "description": "Only incidents that started at or after this time.",
+                "schema": { "type": "string", "format": "date-time" },
+                "example": "2026-01-31T09:00:00Z"
+            }
+        },
+        "headers": {
+            "X-RateLimit-Limit": {
+                "description": "How many requests a minute this person may make.",
+                "schema": { "type": "integer" }
+            },
+            "X-RateLimit-Remaining": {
+                "description": "How many requests are left right now.",
+                "schema": { "type": "integer" }
+            },
+            "Retry-After": {
+                "description": "Seconds to wait before the next request.",
+                "schema": { "type": "integer" }
+            }
+        },
+        "requestBodies": {
+            "MonitorInput": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/MonitorInput" },
+                        "examples": {
+                            "http": {
+                                "summary": "A website that must answer 200 and mention \"Welcome\"",
+                                "value": {
+                                    "name": "Website",
+                                    "probe": {
+                                        "type": "http",
+                                        "url": "https://example.com",
+                                        "expected_status": 200,
+                                        "keyword": "Welcome"
+                                    },
+                                    "interval_seconds": 60,
+                                    "timeout_seconds": 10,
+                                    "retries": 1
+                                }
+                            },
+                            "json": {
+                                "summary": "A health endpoint whose JSON must report the database as ok",
+                                "value": {
+                                    "name": "API health",
+                                    "probe": {
+                                        "type": "http",
+                                        "url": "https://api.example.com/health",
+                                        "json": { "path": "services.database.status", "equals": "ok" }
+                                    }
+                                }
+                            },
+                            "tcp": {
+                                "summary": "A database port",
+                                "value": {
+                                    "name": "Database",
+                                    "probe": { "type": "tcp", "host": "db.internal", "port": 5432 },
+                                    "interval_seconds": 30
+                                }
+                            },
+                            "ping": {
+                                "summary": "A host that must answer ping",
+                                "value": {
+                                    "name": "Router",
+                                    "probe": { "type": "ping", "host": "192.168.1.1" }
+                                }
+                            },
+                            "dns": {
+                                "summary": "A DNS record that must resolve to an address",
+                                "value": {
+                                    "name": "DNS",
+                                    "probe": {
+                                        "type": "dns",
+                                        "hostname": "example.com",
+                                        "record_type": "A",
+                                        "expected": "93.184.215.14"
+                                    },
+                                    "interval_seconds": 300
+                                }
+                            },
+                            "certificate": {
+                                "summary": "A TLS certificate that must stay valid for two more weeks",
+                                "value": {
+                                    "name": "Certificate",
+                                    "probe": {
+                                        "type": "certificate",
+                                        "host": "example.com",
+                                        "port": 443,
+                                        "min_days_remaining": 14
+                                    },
+                                    "interval_seconds": 3600
+                                }
+                            },
+                            "push": {
+                                "summary": "A nightly backup job that reports in itself",
+                                "value": {
+                                    "name": "Nightly backup",
+                                    "probe": { "type": "push" },
+                                    "interval_seconds": 86400,
+                                    "timeout_seconds": 60
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "StatusPageInput": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/StatusPageInput" },
+                        "examples": {
+                            "page": {
+                                "summary": "A published page",
+                                "value": {
+                                    "name": "Acme status",
+                                    "slug": "acme",
+                                    "description": "Live status of Acme services.",
+                                    "published": true,
+                                    "monitor_ids": []
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "NotificationChannelInput": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/NotificationChannelInput" },
+                        "examples": {
+                            "slack": {
+                                "summary": "A Slack incoming webhook",
+                                "value": {
+                                    "name": "Ops Slack",
+                                    "kind": "slack",
+                                    "webhook_url": "https://hooks.slack.com/services/T000/B000/XXXX"
+                                }
+                            },
+                            "discord": {
+                                "summary": "A Discord webhook",
+                                "value": {
+                                    "name": "Discord",
+                                    "kind": "discord",
+                                    "webhook_url": "https://discord.com/api/webhooks/1234/abcd"
+                                }
+                            },
+                            "email": {
+                                "summary": "An email address",
+                                "value": {
+                                    "name": "On-call",
+                                    "kind": "email",
+                                    "to": "oncall@example.com"
+                                }
+                            },
+                            "telegram": {
+                                "summary": "A Telegram chat",
+                                "value": {
+                                    "name": "Telegram",
+                                    "kind": "telegram",
+                                    "bot_token": "123456:ABC-DEF",
+                                    "chat_id": "-1001234567890"
+                                }
+                            },
+                            "webhook": {
+                                "summary": "Any URL that accepts a JSON POST",
+                                "value": {
+                                    "name": "Incident bridge",
+                                    "kind": "webhook",
+                                    "url": "https://hooks.example.com/uppybase",
+                                    "enabled": false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "responses": {
+            "BadRequest": {
+                "description": "The body is not valid JSON.",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" },
+                        "example": { "message": "Invalid JSON body: key must be a string at line 1 column 2" }
+                    }
+                }
+            },
+            "Unauthenticated": {
+                "description": "The key is missing or unknown.",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" },
+                        "example": { "message": "Unauthenticated." }
+                    }
+                }
+            },
+            "Forbidden": {
+                "description": "The key belongs to a viewer, who may not change anything.",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" },
+                        "example": { "message": "Forbidden" }
+                    }
+                }
+            },
+            "NotFound": {
+                "description": "Nothing has this id.",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" },
+                        "example": { "message": "Not Found" }
+                    }
+                }
+            },
+            "ValidationFailed": {
+                "description": "The input is invalid. `errors` lists the messages of each invalid field.",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/ValidationError" },
+                        "example": {
+                            "message": "The name field is required. (and 1 more error)",
+                            "errors": {
+                                "name": ["The name field is required."],
+                                "probe": ["The probe field is required."]
+                            }
+                        }
+                    }
+                }
+            },
+            "TooManyRequests": {
+                "description": "The rate limit is exhausted.",
+                "headers": {
+                    "Retry-After": { "$ref": "#/components/headers/Retry-After" },
+                    "X-RateLimit-Limit": { "$ref": "#/components/headers/X-RateLimit-Limit" },
+                    "X-RateLimit-Remaining": { "$ref": "#/components/headers/X-RateLimit-Remaining" }
+                },
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" }
+                    }
+                }
+            }
+        },
+        "schemas": {
+            "Id": {
+                "type": "string",
+                "format": "uuid",
+                "example": "0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c4d"
+            },
+            "Timestamp": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-01-31T09:00:00.123456Z"
+            },
+            "Error": {
+                "type": "object",
+                "required": ["message"],
+                "properties": {
+                    "message": { "type": "string" }
+                }
+            },
+            "ValidationError": {
+                "type": "object",
+                "required": ["message", "errors"],
+                "properties": {
+                    "message": {
+                        "type": "string",
+                        "description": "The first error, with a count of the others."
+                    },
+                    "errors": {
+                        "type": "object",
+                        "description": "The messages of each invalid field. Nested fields use dots, such as `probe.port`.",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": { "type": "string" }
+                        }
+                    }
+                }
+            },
+            "MonitorStatus": {
+                "type": "string",
+                "enum": ["pending", "up", "down"],
+                "description": "`pending` until the first check finishes."
+            },
+            "Monitor": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "probe",
+                    "interval_seconds",
+                    "timeout_seconds",
+                    "retries",
+                    "paused",
+                    "status",
+                    "last_checked_at",
+                    "status_changed_at",
+                    "push_url",
+                    "created_at",
+                    "updated_at"
+                ],
+                "properties": {
+                    "id": { "$ref": "#/components/schemas/Id" },
+                    "name": { "type": "string" },
+                    "probe": { "$ref": "#/components/schemas/Probe" },
+                    "interval_seconds": { "type": "integer", "description": "How often the monitor is checked." },
+                    "timeout_seconds": {
+                        "type": "integer",
+                        "description": "How long a check may take; for a push monitor, the grace period after the interval."
+                    },
+                    "retries": {
+                        "type": "integer",
+                        "description": "Failed checks tolerated before the monitor is marked down."
+                    },
+                    "paused": { "type": "boolean" },
+                    "status": { "$ref": "#/components/schemas/MonitorStatus" },
+                    "last_checked_at": {
+                        "oneOf": [{ "$ref": "#/components/schemas/Timestamp" }, { "type": "null" }]
+                    },
+                    "status_changed_at": {
+                        "oneOf": [{ "$ref": "#/components/schemas/Timestamp" }, { "type": "null" }]
+                    },
+                    "push_url": {
+                        "type": ["string", "null"],
+                        "format": "uri",
+                        "description": "Where a push monitor's service sends its heartbeats; `null` for every other kind. Treat it as a secret."
+                    },
+                    "created_at": { "$ref": "#/components/schemas/Timestamp" },
+                    "updated_at": { "$ref": "#/components/schemas/Timestamp" }
+                },
+                "example": {
+                    "id": "0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c4d",
+                    "name": "Website",
+                    "probe": {
+                        "type": "http",
+                        "url": "https://example.com",
+                        "expected_status": null,
+                        "keyword": null,
+                        "json": null
+                    },
+                    "interval_seconds": 60,
+                    "timeout_seconds": 10,
+                    "retries": 0,
+                    "paused": false,
+                    "status": "up",
+                    "last_checked_at": "2026-01-31T09:00:00.123456Z",
+                    "status_changed_at": "2026-01-30T22:14:03.551201Z",
+                    "push_url": null,
+                    "created_at": "2026-01-02T10:00:00.000000Z",
+                    "updated_at": "2026-01-31T09:00:00.123456Z"
+                }
+            },
+            "MonitorInput": {
+                "type": "object",
+                "required": ["name", "probe"],
+                "properties": {
+                    "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+                    "probe": { "$ref": "#/components/schemas/Probe" },
+                    "interval_seconds": {
+                        "type": ["integer", "null"],
+                        "minimum": 20,
+                        "maximum": 86400,
+                        "default": 60
+                    },
+                    "timeout_seconds": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "maximum": 60,
+                        "default": 10,
+                        "description": "Must be shorter than the interval."
+                    },
+                    "retries": {
+                        "type": ["integer", "null"],
+                        "minimum": 0,
+                        "maximum": 10,
+                        "default": 0
+                    }
+                }
+            },
+            "Probe": {
+                "description": "How the monitor is checked. `type` picks the kind and the fields that go with it.",
+                "oneOf": [
+                    { "$ref": "#/components/schemas/HttpProbe" },
+                    { "$ref": "#/components/schemas/TcpProbe" },
+                    { "$ref": "#/components/schemas/PingProbe" },
+                    { "$ref": "#/components/schemas/DnsProbe" },
+                    { "$ref": "#/components/schemas/CertificateProbe" },
+                    { "$ref": "#/components/schemas/PushProbe" }
+                ],
+                "discriminator": {
+                    "propertyName": "type",
+                    "mapping": {
+                        "http": "#/components/schemas/HttpProbe",
+                        "tcp": "#/components/schemas/TcpProbe",
+                        "ping": "#/components/schemas/PingProbe",
+                        "dns": "#/components/schemas/DnsProbe",
+                        "certificate": "#/components/schemas/CertificateProbe",
+                        "push": "#/components/schemas/PushProbe"
+                    }
+                }
+            },
+            "HttpProbe": {
+                "type": "object",
+                "description": "Up when a GET of `url` answers as expected.",
+                "required": ["type", "url"],
+                "properties": {
+                    "type": { "const": "http" },
+                    "url": {
+                        "type": "string",
+                        "format": "uri",
+                        "pattern": "^https?://",
+                        "description": "An http or https URL."
+                    },
+                    "expected_status": {
+                        "type": ["integer", "null"],
+                        "description": "The status the response must have; `null` accepts any 2xx status."
+                    },
+                    "keyword": {
+                        "type": ["string", "null"],
+                        "description": "Text the response body must contain."
+                    },
+                    "json": {
+                        "oneOf": [{ "$ref": "#/components/schemas/JsonAssertion" }, { "type": "null" }]
+                    }
+                }
+            },
+            "JsonAssertion": {
+                "type": "object",
+                "description": "A value the JSON response body must hold.",
+                "required": ["path", "equals"],
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "A dot-separated path into the body, such as `services.database.status`."
+                    },
+                    "equals": { "type": "string", "description": "The value found there, compared as text." }
+                }
+            },
+            "TcpProbe": {
+                "type": "object",
+                "description": "Up when a TCP connection to the port opens.",
+                "required": ["type", "host", "port"],
+                "properties": {
+                    "type": { "const": "tcp" },
+                    "host": { "type": "string", "minLength": 1 },
+                    "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+                }
+            },
+            "PingProbe": {
+                "type": "object",
+                "description": "Up when the host answers an ICMP echo.",
+                "required": ["type", "host"],
+                "properties": {
+                    "type": { "const": "ping" },
+                    "host": { "type": "string", "minLength": 1 }
+                }
+            },
+            "DnsProbe": {
+                "type": "object",
+                "description": "Up when the hostname has records of the type, and one of them equals `expected` if given.",
+                "required": ["type", "hostname", "record_type"],
+                "properties": {
+                    "type": { "const": "dns" },
+                    "hostname": { "type": "string", "minLength": 1 },
+                    "record_type": { "type": "string", "enum": ["A", "AAAA", "CNAME", "MX", "NS", "TXT"] },
+                    "expected": { "type": ["string", "null"] }
+                }
+            },
+            "CertificateProbe": {
+                "type": "object",
+                "description": "Down when the TLS certificate is invalid or expires within `min_days_remaining` days.",
+                "required": ["type", "host", "port", "min_days_remaining"],
+                "properties": {
+                    "type": { "const": "certificate" },
+                    "host": { "type": "string", "minLength": 1 },
+                    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+                    "min_days_remaining": { "type": "integer" }
+                }
+            },
+            "PushProbe": {
+                "type": "object",
+                "description": "The monitored service reports in itself through the monitor's `push_url`; silence past one interval plus the timeout counts as down.",
+                "required": ["type"],
+                "properties": {
+                    "type": { "const": "push" }
+                }
+            },
+            "CheckResult": {
+                "type": "object",
+                "required": ["id", "monitor_id", "up", "response_time_ms", "message", "checked_at"],
+                "properties": {
+                    "id": { "$ref": "#/components/schemas/Id" },
+                    "monitor_id": { "$ref": "#/components/schemas/Id" },
+                    "up": { "type": "boolean" },
+                    "response_time_ms": { "type": ["integer", "null"] },
+                    "message": {
+                        "type": ["string", "null"],
+                        "description": "What the check found, such as `200 OK` or `Unexpected status 503`."
+                    },
+                    "checked_at": { "$ref": "#/components/schemas/Timestamp" }
+                }
+            },
+            "CursorPage": {
+                "type": "object",
+                "description": "One page of a list. Follow `next_page_url` until it is `null`.",
+                "required": [
+                    "data",
+                    "path",
+                    "per_page",
+                    "next_cursor",
+                    "next_page_url",
+                    "prev_cursor",
+                    "prev_page_url"
+                ],
+                "properties": {
+                    "data": { "type": "array", "items": {} },
+                    "path": { "type": "string", "format": "uri" },
+                    "per_page": { "type": "integer" },
+                    "next_cursor": { "type": ["string", "null"] },
+                    "next_page_url": { "type": ["string", "null"], "format": "uri" },
+                    "prev_cursor": { "type": ["string", "null"] },
+                    "prev_page_url": { "type": ["string", "null"], "format": "uri" }
+                }
+            },
+            "CheckResultPage": {
+                "allOf": [
+                    { "$ref": "#/components/schemas/CursorPage" },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                                "type": "array",
+                                "items": { "$ref": "#/components/schemas/CheckResult" }
+                            }
+                        }
+                    }
+                ]
+            },
+            "Incident": {
+                "type": "object",
+                "required": ["id", "monitor_id", "cause", "started_at", "resolved_at"],
+                "properties": {
+                    "id": { "$ref": "#/components/schemas/Id" },
+                    "monitor_id": { "$ref": "#/components/schemas/Id" },
+                    "cause": {
+                        "type": ["string", "null"],
+                        "description": "The message of the check that marked the monitor down."
+                    },
+                    "started_at": { "$ref": "#/components/schemas/Timestamp" },
+                    "resolved_at": {
+                        "oneOf": [{ "$ref": "#/components/schemas/Timestamp" }, { "type": "null" }],
+                        "description": "`null` while the monitor is still down."
+                    }
+                }
+            },
+            "IncidentPage": {
+                "allOf": [
+                    { "$ref": "#/components/schemas/CursorPage" },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                                "type": "array",
+                                "items": { "$ref": "#/components/schemas/Incident" }
+                            }
+                        }
+                    }
+                ]
+            },
+            "UptimeRange": {
+                "type": "string",
+                "enum": ["24h", "7d", "30d"],
+                "default": "24h"
+            },
+            "Uptime": {
+                "type": "object",
+                "required": [
+                    "monitor_id",
+                    "range",
+                    "bucket_seconds",
+                    "checks",
+                    "failures",
+                    "uptime",
+                    "avg_response_ms",
+                    "buckets"
+                ],
+                "properties": {
+                    "monitor_id": { "$ref": "#/components/schemas/Id" },
+                    "range": { "$ref": "#/components/schemas/UptimeRange" },
+                    "bucket_seconds": { "type": "integer", "description": "How long each bucket is." },
+                    "checks": { "type": "integer" },
+                    "failures": { "type": "integer" },
+                    "uptime": {
+                        "type": ["number", "null"],
+                        "minimum": 0,
+                        "maximum": 1,
+                        "description": "The share of checks that passed, or `null` without checks."
+                    },
+                    "avg_response_ms": {
+                        "type": ["integer", "null"],
+                        "description": "The average response time of the passing checks."
+                    },
+                    "buckets": {
+                        "type": "array",
+                        "description": "Oldest first. Buckets without checks are included with zero counts.",
+                        "items": { "$ref": "#/components/schemas/UptimeBucket" }
+                    }
+                },
+                "example": {
+                    "monitor_id": "0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c4d",
+                    "range": "24h",
+                    "bucket_seconds": 900,
+                    "checks": 1440,
+                    "failures": 3,
+                    "uptime": 0.997916,
+                    "avg_response_ms": 182,
+                    "buckets": [
+                        {
+                            "starts_at": 1769763600,
+                            "checks": 15,
+                            "failures": 0,
+                            "avg_response_ms": 176,
+                            "min_response_ms": 141,
+                            "max_response_ms": 260
+                        }
+                    ]
+                }
+            },
+            "UptimeBucket": {
+                "type": "object",
+                "required": [
+                    "starts_at",
+                    "checks",
+                    "failures",
+                    "avg_response_ms",
+                    "min_response_ms",
+                    "max_response_ms"
+                ],
+                "properties": {
+                    "starts_at": { "type": "integer", "description": "Unix seconds at which the bucket starts." },
+                    "checks": { "type": "integer" },
+                    "failures": { "type": "integer" },
+                    "avg_response_ms": { "type": ["integer", "null"] },
+                    "min_response_ms": { "type": ["integer", "null"] },
+                    "max_response_ms": { "type": ["integer", "null"] }
+                }
+            },
+            "StatusPage": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "slug",
+                    "description",
+                    "published",
+                    "url",
+                    "monitor_ids",
+                    "created_at",
+                    "updated_at"
+                ],
+                "properties": {
+                    "id": { "$ref": "#/components/schemas/Id" },
+                    "name": { "type": "string" },
+                    "slug": { "type": "string" },
+                    "description": { "type": ["string", "null"] },
+                    "published": {
+                        "type": "boolean",
+                        "description": "Only published pages are visible to the public."
+                    },
+                    "url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "Where visitors see the page while it is published."
+                    },
+                    "monitor_ids": {
+                        "type": "array",
+                        "description": "The monitors on the page, ordered by name.",
+                        "items": { "$ref": "#/components/schemas/Id" }
+                    },
+                    "created_at": { "$ref": "#/components/schemas/Timestamp" },
+                    "updated_at": { "$ref": "#/components/schemas/Timestamp" }
+                },
+                "example": {
+                    "id": "0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c4e",
+                    "name": "Acme status",
+                    "slug": "acme",
+                    "description": "Live status of Acme services.",
+                    "published": true,
+                    "url": "https://uptime.example.com/status/acme",
+                    "monitor_ids": ["0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c4d"],
+                    "created_at": "2026-01-02T10:00:00.000000Z",
+                    "updated_at": "2026-01-02T10:00:00.000000Z"
+                }
+            },
+            "StatusPageInput": {
+                "type": "object",
+                "required": ["name", "slug"],
+                "properties": {
+                    "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+                    "slug": {
+                        "type": "string",
+                        "maxLength": 63,
+                        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                        "description": "The page's address, `/status/{slug}`. Lowercased before it is checked; must be unique."
+                    },
+                    "description": { "type": ["string", "null"], "maxLength": 500 },
+                    "published": {
+                        "type": ["boolean", "null"],
+                        "description": "`false` on create when left out; kept on update when left out."
+                    },
+                    "monitor_ids": {
+                        "type": ["array", "null"],
+                        "items": { "$ref": "#/components/schemas/Id" },
+                        "description": "The monitors to show, replacing the current ones. Ids of monitors that do not exist are ignored, so check the response. Empty on create when left out; kept on update when left out."
+                    }
+                }
+            },
+            "ChannelKind": {
+                "type": "string",
+                "enum": ["email", "slack", "discord", "telegram", "webhook"]
+            },
+            "NotificationChannel": {
+                "type": "object",
+                "required": ["id", "name", "kind", "enabled", "destination", "created_at", "updated_at"],
+                "properties": {
+                    "id": { "$ref": "#/components/schemas/Id" },
+                    "name": { "type": "string" },
+                    "kind": { "$ref": "#/components/schemas/ChannelKind" },
+                    "enabled": { "type": "boolean", "description": "Disabled channels receive no alerts." },
+                    "destination": {
+                        "type": "string",
+                        "description": "A hint of where alerts go that reveals no secret: the address for `email`, the chat id for `telegram`, and only the host of the URL for `slack`, `discord` and `webhook`."
+                    },
+                    "created_at": { "$ref": "#/components/schemas/Timestamp" },
+                    "updated_at": { "$ref": "#/components/schemas/Timestamp" }
+                },
+                "example": {
+                    "id": "0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c4f",
+                    "name": "Ops Slack",
+                    "kind": "slack",
+                    "enabled": true,
+                    "destination": "hooks.slack.com",
+                    "created_at": "2026-01-02T10:00:00.000000Z",
+                    "updated_at": "2026-01-02T10:00:00.000000Z"
+                }
+            },
+            "NotificationChannelInput": {
+                "type": "object",
+                "description": "The destination fields that count depend on `kind`: `to` for `email`; `webhook_url` for `slack` and `discord`; `bot_token` and `chat_id` for `telegram`; `url` for `webhook`. Fields of other kinds are ignored.",
+                "required": ["name", "kind"],
+                "properties": {
+                    "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+                    "kind": { "$ref": "#/components/schemas/ChannelKind" },
+                    "enabled": {
+                        "type": ["boolean", "null"],
+                        "description": "`true` on create when left out; kept on update when left out."
+                    },
+                    "to": { "type": ["string", "null"], "format": "email", "maxLength": 255 },
+                    "webhook_url": {
+                        "type": ["string", "null"],
+                        "format": "uri",
+                        "maxLength": 2048,
+                        "writeOnly": true
+                    },
+                    "url": { "type": ["string", "null"], "format": "uri", "maxLength": 2048, "writeOnly": true },
+                    "bot_token": { "type": ["string", "null"], "maxLength": 255, "writeOnly": true },
+                    "chat_id": { "type": ["string", "null"], "maxLength": 255 }
+                }
+            }
+        }
+    }
+}

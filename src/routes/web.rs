@@ -2,8 +2,9 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    accepted_invitations, api_keys, command_palette, invitations, monitor_pauses, monitors, notification_channel_tests,
-    notification_channels, public_status_pages, sessions, settings, setup, status_pages, users,
+    accepted_invitations, api_keys, api_reference, command_palette, invitations, monitor_pauses, monitors,
+    notification_channel_tests, notification_channels, public_status_pages, sessions, settings, setup, status_pages,
+    users,
 };
 use crate::http::middleware::require_admin;
 
@@ -24,6 +25,7 @@ pub fn routes(route: &mut Router) {
         route.get("/settings/api-keys", api_keys::index);
         route.post("/settings/api-keys", api_keys::store);
         route.delete("/settings/api-keys/{api_key}", api_keys::destroy);
+        route.get("/settings/api-reference", api_reference::show);
         route.get("/command-palette", command_palette::show);
         route.post("/logout", sessions::destroy);
 

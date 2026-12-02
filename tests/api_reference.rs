@@ -1,0 +1,542 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use app::models::{ApiKey, CheckResult, Incident, Monitor, NotificationChannel, StatusPage, User};
+use laravel::http::client;
+use laravel::model::create;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use serde_json::Value;
+
+const METHODS: [&str; 5] = ["get", "post", "put", "patch", "delete"];
+const UNKNOWN_ID: &str = "01a23667-f4a3-79b4-9c4d-36eaba60ccf6";
+
+async fn token_for(user: &User) -> laravel::Result<String> {
+    let token = ApiKey::generate_token();
+
+    create!(ApiKey {
+        user,
+        name: "CI",
+        token_hash: ApiKey::hash(&token),
+        token_prefix: ApiKey::prefix(&token),
+    })
+    .await?;
+
+    Ok(token)
+}
+
+async fn document(app: &Application) -> Value {
+    app.get("/api/v1/openapi.json").await.assert_ok().json()
+}
+
+/// Every documented operation as (method, path) with its operation object.
+fn operations(document: &Value) -> BTreeMap<(String, String), Value> {
+    let mut operations = BTreeMap::new();
+
+    for (path, item) in document["paths"].as_object().unwrap() {
+        for method in METHODS {
+            if let Some(operation) = item.get(method) {
+                operations.insert((method.to_uppercase(), path.clone()), operation.clone());
+            }
+        }
+    }
+
+    operations
+}
+
+/// Every route of the public API as the router knows it: (method, path) with the route's middleware.
+async fn routes(app: &Application) -> BTreeMap<(String, String), Vec<String>> {
+    let listed = app.command("route:list --json").await;
+    let routes: Vec<Value> = serde_json::from_str(listed.output()).unwrap();
+    let mut api = BTreeMap::new();
+
+    for route in routes {
+        let uri = route["uri"].as_str().unwrap();
+
+        if !(uri.starts_with("/api/v1/") || uri.starts_with("/api/push/")) {
+            continue;
+        }
+
+        let middleware: Vec<String> = serde_json::from_value(route["middleware"].clone()).unwrap();
+
+        for method in route["methods"].as_array().unwrap() {
+            let method = method.as_str().unwrap();
+
+            if method != "HEAD" {
+                api.insert((method.to_string(), uri.to_string()), middleware.clone());
+            }
+        }
+    }
+
+    api
+}
+
+fn resolve<'a>(document: &'a Value, value: &'a Value) -> &'a Value {
+    match value.get("$ref").and_then(Value::as_str) {
+        Some(reference) => document
+            .pointer(reference.trim_start_matches('#'))
+            .unwrap_or_else(|| panic!("{reference} does not resolve")),
+        None => value,
+    }
+}
+
+fn is_public(operation: &Value) -> bool {
+    operation.get("security") == Some(&json!([]))
+}
+
+fn fill(path: &str, ids: &BTreeMap<&str, String>) -> String {
+    ids.iter().fold(path.to_string(), |path, (name, id)| {
+        path.replace(&format!("{{{name}}}"), id)
+    })
+}
+
+async fn send(app: &Application, method: &str, url: &str, token: Option<&str>, body: Option<&Value>) -> TestResponse {
+    let request = match method {
+        "GET" => app.get(url),
+        "POST" => app.post(url),
+        "PUT" => app.put(url),
+        "PATCH" => app.patch(url),
+        "DELETE" => app.delete(url),
+        _ => unreachable!(),
+    };
+    let request = match token {
+        Some(token) => request.token(token),
+        None => request,
+    };
+
+    match body {
+        Some(body) => request.json(body).await,
+        None => request.header("accept", "application/json").await,
+    }
+}
+
+/// The properties a schema allows, merging `allOf` parts.
+fn properties(document: &Value, schema: &Value) -> (BTreeSet<String>, BTreeSet<String>) {
+    let schema = resolve(document, schema);
+    let mut allowed = BTreeSet::new();
+    let mut required = BTreeSet::new();
+
+    for part in schema["allOf"].as_array().into_iter().flatten() {
+        let (more, needed) = properties(document, part);
+        allowed.extend(more);
+        required.extend(needed);
+    }
+
+    allowed.extend(
+        schema["properties"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(key, _)| key.clone()),
+    );
+    required.extend(
+        schema["required"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|key| key.as_str().unwrap().to_string()),
+    );
+
+    (allowed, required)
+}
+
+fn assert_matches(document: &Value, schema: &str, value: &Value) {
+    let (allowed, required) = properties(document, &json!({ "$ref": format!("#/components/schemas/{schema}") }));
+    let keys: BTreeSet<String> = value.as_object().unwrap().keys().cloned().collect();
+
+    assert_eq!(keys, allowed, "{schema} is documented with other fields than {value}");
+    assert!(required.is_subset(&keys), "{schema} requires {required:?}, got {value}");
+}
+
+#[laravel::test]
+async fn the_document_describes_every_api_route_and_nothing_else(app: Application) -> laravel::Result<()> {
+    let document = document(&app).await;
+    let documented = operations(&document);
+    let routes = routes(&app).await;
+
+    let documented_keys: BTreeSet<_> = documented.keys().cloned().collect();
+    let route_keys: BTreeSet<_> = routes.keys().cloned().collect();
+    assert_eq!(
+        route_keys.difference(&documented_keys).collect::<Vec<_>>(),
+        Vec::<&(String, String)>::new(),
+        "routes missing from resources/openapi.json"
+    );
+    assert_eq!(
+        documented_keys.difference(&route_keys).collect::<Vec<_>>(),
+        Vec::<&(String, String)>::new(),
+        "documented operations without a route"
+    );
+
+    for (key, middleware) in &routes {
+        let operation = &documented[key];
+        let responses = &operation["responses"];
+        let needs_key = middleware.iter().any(|name| name.contains("AuthenticateVia"));
+        let needs_admin = middleware.iter().any(|name| name.ends_with("require_admin"));
+
+        assert_eq!(
+            !is_public(operation),
+            needs_key,
+            "{key:?}: security does not match the route"
+        );
+        assert_eq!(
+            responses.get("401").is_some(),
+            needs_key,
+            "{key:?}: 401 does not match the route"
+        );
+        assert_eq!(
+            responses.get("403").is_some(),
+            needs_admin,
+            "{key:?}: 403 does not match the route"
+        );
+        assert_eq!(
+            responses.get("429").is_some(),
+            middleware.iter().any(|name| name.ends_with("Throttle")),
+            "{key:?}: 429 does not match the route"
+        );
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_document_is_well_formed(app: Application) -> laravel::Result<()> {
+    let document = document(&app).await;
+
+    assert_eq!(document["openapi"], "3.1.0");
+    assert!(document["info"]["title"].is_string() && document["info"]["version"].is_string());
+
+    let mut references = Vec::new();
+    collect_references(&document, &mut references);
+    assert!(!references.is_empty());
+    for reference in references {
+        assert!(
+            reference.starts_with("#/") && document.pointer(&reference[1..]).is_some(),
+            "{reference} does not resolve"
+        );
+    }
+
+    let tags: BTreeSet<&str> = document["tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tag| tag["name"].as_str().unwrap())
+        .collect();
+    let mut operation_ids = BTreeSet::new();
+
+    for ((method, path), operation) in operations(&document) {
+        let key = format!("{method} {path}");
+        assert!(
+            operation_ids.insert(operation["operationId"].as_str().unwrap().to_string()),
+            "{key}: duplicate operationId"
+        );
+        assert!(operation["summary"].is_string(), "{key}: no summary");
+        assert!(
+            operation["tags"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|tag| tags.contains(tag.as_str().unwrap())),
+            "{key}: undeclared tag"
+        );
+
+        let responses = operation["responses"].as_object().unwrap();
+        assert!(
+            responses.keys().any(|code| code.starts_with('2')),
+            "{key}: no success response"
+        );
+        for (code, response) in responses {
+            assert!(
+                code.len() == 3 && code.parse::<u16>().is_ok(),
+                "{key}: bad status {code}"
+            );
+            assert!(
+                resolve(&document, response)["description"].is_string(),
+                "{key}: {code} has no description"
+            );
+        }
+
+        let declared: BTreeSet<String> = document["paths"][&path]["parameters"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .chain(operation["parameters"].as_array().into_iter().flatten())
+            .map(|parameter| resolve(&document, parameter))
+            .filter(|parameter| parameter["in"] == "path")
+            .inspect(|parameter| assert_eq!(parameter["required"], true, "{key}: optional path parameter"))
+            .map(|parameter| parameter["name"].as_str().unwrap().to_string())
+            .collect();
+        let templated: BTreeSet<String> = path
+            .split('/')
+            .filter_map(|segment| segment.strip_prefix('{')?.strip_suffix('}'))
+            .map(str::to_string)
+            .collect();
+        assert_eq!(declared, templated, "{key}: path parameters do not match the path");
+    }
+
+    let probe = &document["components"]["schemas"]["Probe"];
+    for (kind, reference) in probe["discriminator"]["mapping"].as_object().unwrap() {
+        let pointer = json!({ "$ref": reference });
+        let variant = resolve(&document, &pointer);
+        assert_eq!(&variant["properties"]["type"]["const"], kind);
+        assert!(
+            probe["oneOf"]
+                .as_array()
+                .unwrap()
+                .contains(&json!({ "$ref": reference }))
+        );
+    }
+
+    Ok(())
+}
+
+fn collect_references(value: &Value, references: &mut Vec<String>) {
+    match value {
+        Value::Object(object) => {
+            if let Some(Value::String(reference)) = object.get("$ref") {
+                references.push(reference.clone());
+            }
+            object.values().for_each(|value| collect_references(value, references));
+        }
+        Value::Array(items) => items.iter().for_each(|value| collect_references(value, references)),
+        _ => {}
+    }
+}
+
+#[laravel::test]
+async fn the_document_is_served_without_a_key_for_this_installation(app: Application) -> laravel::Result<()> {
+    let document = document(&app).await;
+
+    assert_eq!(
+        document["servers"][0]["url"],
+        laravel::config().app.url.trim_end_matches('/')
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn every_documented_guard_holds(app: Application) -> laravel::Result<()> {
+    let document = document(&app).await;
+    let viewer = User::factory().viewer().create().await?;
+    let token = token_for(&viewer).await?;
+    let ids = BTreeMap::from([
+        ("monitor", UNKNOWN_ID.to_string()),
+        ("status_page", UNKNOWN_ID.to_string()),
+        ("notification_channel", UNKNOWN_ID.to_string()),
+    ]);
+
+    for ((method, path), operation) in operations(&document) {
+        let url = fill(&path, &ids);
+        let body = operation.get("requestBody").map(|_| json!({}));
+
+        if operation["responses"].get("401").is_some() {
+            send(&app, &method, &url, None, body.as_ref())
+                .await
+                .assert_unauthorized()
+                .assert_json_path("message", "Unauthenticated.");
+            send(&app, &method, &url, Some("uppy_not-a-real-key"), body.as_ref())
+                .await
+                .assert_unauthorized();
+        }
+
+        if operation["responses"].get("403").is_some() {
+            send(&app, &method, &url, Some(&token), body.as_ref())
+                .await
+                .assert_forbidden()
+                .assert_json_path("message", "Forbidden");
+        } else if operation["responses"].get("404").is_some() && path.contains("{monitor}") {
+            send(&app, &method, &url, Some(&token), None)
+                .await
+                .assert_not_found()
+                .assert_json_path("message", "Not Found");
+        }
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn errors_are_json_everywhere_under_the_api(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().create().await?;
+    let token = token_for(&admin).await?;
+
+    for url in [
+        "/api/v1/nope",
+        "/api/v1/monitors/not-a-uuid",
+        "/api/v1/status-pages/not-a-uuid",
+    ] {
+        app.get(url)
+            .token(&token)
+            .await
+            .assert_not_found()
+            .assert_exact_json(json!({ "message": "Not Found" }));
+    }
+
+    for (url, id) in [
+        ("/api/v1/monitors", UNKNOWN_ID),
+        ("/api/v1/status-pages", UNKNOWN_ID),
+        ("/api/v1/notification-channels", UNKNOWN_ID),
+    ] {
+        app.get(format!("{url}/{id}"))
+            .token(&token)
+            .await
+            .assert_not_found()
+            .assert_exact_json(json!({ "message": "Not Found" }));
+    }
+
+    app.patch("/api/v1/monitors")
+        .token(&token)
+        .await
+        .assert_status(405)
+        .assert_exact_json(json!({ "message": "Method Not Allowed" }));
+
+    app.post("/api/v1/status-pages")
+        .token(&token)
+        .header("content-type", "application/json")
+        .body("{nope")
+        .await
+        .assert_status(400)
+        .assert_json_path_where("message", |message: String| message.starts_with("Invalid JSON body"));
+
+    app.post("/api/push/nope")
+        .await
+        .assert_not_found()
+        .assert_json_path_where("message", |message: String| !message.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_request_examples_work(app: Application) -> laravel::Result<()> {
+    let _http = client::fake();
+    let document = document(&app).await;
+    let admin = User::factory().create().await?;
+    let token = token_for(&admin).await?;
+    let ids = BTreeMap::from([
+        ("monitor", Monitor::factory().create().await?.id.to_string()),
+        ("status_page", StatusPage::factory().create().await?.id.to_string()),
+        (
+            "notification_channel",
+            NotificationChannel::factory().create().await?.id.to_string(),
+        ),
+    ]);
+    let mut tried = 0;
+
+    for ((method, path), operation) in operations(&document) {
+        let Some(body) = operation.get("requestBody") else {
+            continue;
+        };
+        let examples = resolve(&document, body)["content"]["application/json"]["examples"]
+            .as_object()
+            .unwrap_or_else(|| panic!("{method} {path} has no examples"))
+            .clone();
+
+        for (name, example) in examples {
+            let response = send(&app, &method, &fill(&path, &ids), Some(&token), Some(&example["value"])).await;
+            assert!(
+                response.status().is_success(),
+                "{method} {path} example {name}: {} {}",
+                response.status(),
+                response.text()
+            );
+            tried += 1;
+
+            // Created examples are removed again, so examples that share a unique slug don't collide...
+            if method == "POST" && response.status() == 201 {
+                let id = response.json()["id"].as_str().unwrap().to_string();
+                send(&app, "DELETE", &format!("{path}/{id}"), Some(&token), None)
+                    .await
+                    .assert_no_content();
+            }
+        }
+    }
+
+    assert!(tried >= 15, "only {tried} examples were tried");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn responses_have_exactly_the_documented_fields(app: Application) -> laravel::Result<()> {
+    let document = document(&app).await;
+    let viewer = User::factory().viewer().create().await?;
+    let token = token_for(&viewer).await?;
+    let monitor = Monitor::factory().create().await?;
+    let push = Monitor::factory().push().create().await?;
+    create!(CheckResult::factory() { monitor: &monitor }).await?;
+    create!(Incident {
+        monitor: &monitor,
+        cause: "Timed out",
+        started_at: laravel::now(),
+    })
+    .await?;
+    let page = StatusPage::factory().create().await?;
+    page.monitors().attach(&monitor).await?;
+    let channel = NotificationChannel::factory().create().await?;
+
+    let shown = app
+        .get(format!("/api/v1/monitors/{}", monitor.id))
+        .token(&token)
+        .await
+        .json();
+    assert_matches(&document, "Monitor", &shown);
+    assert_matches(&document, "HttpProbe", &shown["probe"]);
+    let shown = app
+        .get(format!("/api/v1/monitors/{}", push.id))
+        .token(&token)
+        .await
+        .json();
+    assert_matches(&document, "PushProbe", &shown["probe"]);
+
+    let results = app
+        .get(format!("/api/v1/monitors/{}/results", monitor.id))
+        .token(&token)
+        .await
+        .json();
+    assert_matches(&document, "CheckResultPage", &results);
+    assert_matches(&document, "CheckResult", &results["data"][0]);
+
+    let incidents = app.get("/api/v1/incidents").token(&token).await.json();
+    assert_matches(&document, "IncidentPage", &incidents);
+    assert_matches(&document, "Incident", &incidents["data"][0]);
+
+    let uptime = app
+        .get(format!("/api/v1/monitors/{}/uptime", monitor.id))
+        .token(&token)
+        .await
+        .json();
+    assert_matches(&document, "Uptime", &uptime);
+    assert_matches(&document, "UptimeBucket", &uptime["buckets"][0]);
+
+    let shown = app
+        .get(format!("/api/v1/status-pages/{}", page.id))
+        .token(&token)
+        .await
+        .json();
+    assert_matches(&document, "StatusPage", &shown);
+
+    let shown = app
+        .get(format!("/api/v1/notification-channels/{}", channel.id))
+        .token(&token)
+        .await
+        .json();
+    assert_matches(&document, "NotificationChannel", &shown);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_reference_page_renders_the_document(app: Application) -> laravel::Result<()> {
+    let viewer = User::factory().viewer().create().await?;
+
+    app.get("/settings/api-reference")
+        .acting_as(&viewer)
+        .await
+        .assert_inertia()
+        .component("settings/ApiReference")
+        .equals("document.openapi", "3.1.0")
+        .has("document.paths");
+
+    app.get("/settings/api-reference").await.assert_redirect_to("/login");
+
+    Ok(())
+}

@@ -362,7 +362,27 @@
         "new": "New key",
         "createTitle": "New API key",
         "createDescription": "Name the key after what will use it, so you can recognize it later.",
-        "copyExample": "Copy example"
+        "copyExample": "Copy example",
+        "referenceLink": "API reference",
+        "reference": {
+            "title": "API reference",
+            "back": "API keys",
+            "download": "OpenAPI document",
+            "contents": "Contents",
+            "introduction": "Introduction",
+            "parameters": "Parameters",
+            "requestBody": "Request body",
+            "responses": "Responses",
+            "examples": "Examples",
+            "example": "Example request",
+            "schemas": "Schemas",
+            "field": "Field",
+            "type": "Type",
+            "description": "Description",
+            "required": "required",
+            "noKey": "No key needed",
+            "oneOf": "One of"
+        }
     },
     "users": {
         "title": "Team",
