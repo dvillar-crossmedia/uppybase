@@ -52,12 +52,12 @@ export function SettingsLayout({ title, description, action, children }: Props) 
             </aside>
 
             <div className="max-w-2xl">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div>
+                <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
                         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
                         <p className="mt-1 text-sm text-muted-foreground">{description}</p>
                     </div>
-                    {action}
+                    {action && <div className="shrink-0">{action}</div>}
                 </div>
                 <div className="mt-6 grid gap-6">{children}</div>
             </div>
