@@ -80,6 +80,32 @@ pub enum Probe {
     Push,
 }
 
+impl Probe {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Probe::Http { .. } => "http",
+            Probe::Tcp { .. } => "tcp",
+            Probe::Ping { .. } => "ping",
+            Probe::Dns { .. } => "dns",
+            Probe::Certificate { .. } => "certificate",
+            Probe::Push => "push",
+        }
+    }
+
+    /// What the probe points at, as shown next to the monitor's name.
+    pub fn target(&self) -> Option<String> {
+        match self {
+            Probe::Http { url, .. } => Some(url.clone()),
+            Probe::Tcp { host, port } | Probe::Certificate { host, port, .. } => Some(format!("{host}:{port}")),
+            Probe::Ping { host } => Some(host.clone()),
+            Probe::Dns {
+                hostname, record_type, ..
+            } => Some(format!("{hostname} {}", format!("{record_type:?}").to_uppercase())),
+            Probe::Push => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct JsonAssertion {
     /// Dot-separated path into the response body, such as `services.database.status`.

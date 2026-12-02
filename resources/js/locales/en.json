@@ -35,6 +35,35 @@
         "empty": {
             "title": "No monitors yet",
             "description": "Monitors you add will show up here with their live status."
+        },
+        "columns": {
+            "monitor": "Monitor",
+            "history": "Last 24 hours",
+            "uptime": "Uptime",
+            "response": "Response",
+            "lastCheck": "Last check"
+        },
+        "status": {
+            "up": "Up",
+            "down": "Down",
+            "pending": "Pending",
+            "paused": "Paused"
+        },
+        "kind": {
+            "http": "HTTP",
+            "tcp": "TCP",
+            "ping": "Ping",
+            "dns": "DNS",
+            "certificate": "TLS",
+            "push": "Push"
+        },
+        "never": "Never",
+        "bar": {
+            "label": "Uptime over the last 24 hours: {uptime}",
+            "noData": "No checks",
+            "checks": "Checks: {count}",
+            "failed": "Failed: {count}",
+            "average": "Average: {duration}"
         }
     }
 }

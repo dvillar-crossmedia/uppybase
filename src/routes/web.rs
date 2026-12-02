@@ -1,7 +1,7 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::{dashboard, sessions, setup};
+use crate::http::handlers::{monitors, sessions, setup};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -12,7 +12,7 @@ pub fn routes(route: &mut Router) {
     });
 
     route.middleware(Authenticate).group(|route| {
-        route.get("/", dashboard::show);
+        route.get("/", monitors::index);
         route.post("/logout", sessions::destroy);
     });
 

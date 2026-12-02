@@ -1,17 +1,142 @@
 use laravel::db::seeder;
-use laravel::model::create;
+use laravel::model::{create, row};
+use laravel::prelude::*;
 
-use crate::models::User;
+use crate::models::{CheckResult, DnsRecordType, Monitor, MonitorStatus, Probe, User};
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
-    // User::factory().count(10).create().await?;
-
     create!(User::factory() {
         name: "Test User",
         email: "test@example.com",
     })
     .await?;
+
+    Ok(())
+}
+
+/// Monitors with a day of history, for working on the dashboard: `laravel db:seed demo`.
+#[seeder(without_events)]
+pub async fn demo() -> laravel::Result<()> {
+    let http = |url: &str| Probe::Http {
+        url: url.into(),
+        expected_status: None,
+        keyword: None,
+        json: None,
+    };
+
+    let monitors = [
+        ("Marketing site", http("https://example.com"), 180, Outage::None),
+        (
+            "API",
+            http("https://api.example.com/health"),
+            90,
+            Outage::Between(840, 815),
+        ),
+        (
+            "Postgres",
+            Probe::Tcp {
+                host: "db.internal".into(),
+                port: 5432,
+            },
+            4,
+            Outage::None,
+        ),
+        (
+            "DNS",
+            Probe::Dns {
+                hostname: "example.com".into(),
+                record_type: DnsRecordType::A,
+                expected: None,
+            },
+            22,
+            Outage::Flaky,
+        ),
+        (
+            "Certificate",
+            Probe::Certificate {
+                host: "example.com".into(),
+                port: 443,
+                min_days_remaining: 14,
+            },
+            140,
+            Outage::None,
+        ),
+        (
+            "Checkout",
+            http("https://shop.example.com/checkout"),
+            320,
+            Outage::Between(95, 0),
+        ),
+    ];
+
+    for (name, probe, base_ms, outage) in monitors {
+        let status = if outage.is_down(0) {
+            MonitorStatus::Down
+        } else {
+            MonitorStatus::Up
+        };
+        let monitor = create!(Monitor::factory() {
+            name,
+            probe,
+            status,
+            last_checked_at: laravel::now(),
+            next_check_at: never(),
+        })
+        .await?;
+
+        seed_history(&monitor, base_ms, outage).await?;
+    }
+
+    create!(Monitor::factory().push() { name: "Nightly backup", next_check_at: never() }).await?;
+    create!(Monitor::factory().paused() { name: "Staging" }).await?;
+
+    Ok(())
+}
+
+// Demo monitors keep their seeded history: a deadline this far out means the engine never checks them...
+fn never() -> laravel::time::ZonedDateTime {
+    laravel::now().plus(10.years())
+}
+
+#[derive(Clone, Copy)]
+enum Outage {
+    None,
+    /// Down from the first to the second number of minutes ago.
+    Between(i64, i64),
+    Flaky,
+}
+
+impl Outage {
+    fn is_down(self, minutes_ago: i64) -> bool {
+        match self {
+            Outage::None => false,
+            Outage::Between(from, until) => (until..=from).contains(&minutes_ago),
+            Outage::Flaky => minutes_ago % 97 == 13,
+        }
+    }
+}
+
+async fn seed_history(monitor: &Monitor, base_ms: i32, outage: Outage) -> laravel::Result<()> {
+    let now = laravel::now();
+    let minutes: Vec<i64> = (0..24 * 60).collect();
+
+    for chunk in minutes.chunks(500) {
+        let rows = chunk.iter().map(|&minutes_ago| {
+            let up = !outage.is_down(minutes_ago);
+            let jitter = ((minutes_ago * 7919 + monitor.id * 31) % 40) as i32;
+
+            row!(CheckResult {
+                monitor_id: monitor.id,
+                up,
+                response_time_ms: up.then_some(base_ms + jitter),
+                message: (!up).then(|| "Connection timed out".to_string()),
+                checked_at: now.minus(minutes_ago.minutes()),
+            })
+        });
+
+        CheckResult::insert(rows).await?;
+    }
 
     Ok(())
 }

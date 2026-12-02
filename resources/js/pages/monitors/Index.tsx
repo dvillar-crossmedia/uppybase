@@ -1,0 +1,131 @@
+import { Head } from '@inertiajs/react';
+import { Activity } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+import { StatusDot, type DisplayStatus } from '@/components/status-dot';
+import { UptimeBar } from '@/components/uptime-bar';
+import { useLive } from '@/hooks/use-live';
+import { AppLayout } from '@/layouts/app-layout';
+import { formatDuration, formatRelative, formatUptime } from '@/lib/format';
+import { t } from '@/lib/i18n';
+import type { MonitorSummary } from '@/types';
+
+interface Props {
+    monitors: MonitorSummary[];
+}
+
+const columns = 'grid items-center gap-x-6 md:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_4.5rem_4.5rem_5.5rem]';
+
+export default function Index({ monitors }: Props) {
+    useLive(['monitors']);
+
+    return (
+        <>
+            <Head title={t('monitors.title')} />
+
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <h1 className="text-2xl font-semibold tracking-tight">{t('monitors.title')}</h1>
+                {monitors.length > 0 && <StatusCounts monitors={monitors} />}
+            </div>
+
+            {monitors.length === 0 ? (
+                <EmptyState />
+            ) : (
+                <div className="mt-6 rounded-xl border bg-card">
+                    <div
+                        className={`${columns} border-b px-5 py-2.5 text-xs font-medium tracking-wide text-subtle uppercase max-md:hidden`}
+                    >
+                        <span>{t('monitors.columns.monitor')}</span>
+                        <span>{t('monitors.columns.history')}</span>
+                        <span className="text-right">{t('monitors.columns.uptime')}</span>
+                        <span className="text-right">{t('monitors.columns.response')}</span>
+                        <span className="text-right">{t('monitors.columns.lastCheck')}</span>
+                    </div>
+                    <ul className="divide-y">
+                        {monitors.map((monitor) => (
+                            <MonitorRow key={monitor.id} monitor={monitor} />
+                        ))}
+                    </ul>
+                </div>
+            )}
+        </>
+    );
+}
+
+Index.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
+
+function MonitorRow({ monitor }: { monitor: MonitorSummary }) {
+    const status = displayStatus(monitor);
+    const uptime = formatUptime(monitor.uptime);
+
+    return (
+        <li className={`${columns} gap-y-3 px-5 py-4`}>
+            <div className="flex min-w-0 items-center gap-3">
+                <StatusDot status={status} />
+                <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                        <span className="truncate font-medium">{monitor.name}</span>
+                        <span className="sr-only">{t(`monitors.status.${status}`)}</span>
+                        {status === 'paused' && (
+                            <span className="rounded-full border px-1.5 text-[11px] text-muted-foreground">
+                                {t('monitors.status.paused')}
+                            </span>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                        <span className="text-subtle">{t(`monitors.kind.${monitor.kind}`)}</span>
+                        {monitor.target && <span className="truncate">{monitor.target}</span>}
+                    </div>
+                </div>
+            </div>
+
+            <UptimeBar buckets={monitor.buckets} label={t('monitors.bar.label', { uptime })} />
+
+            <span className="text-right font-mono text-sm tabular-nums max-md:hidden">{uptime}</span>
+            <span className="text-right font-mono text-sm text-muted-foreground tabular-nums max-md:hidden">
+                {formatDuration(monitor.avg_response_ms)}
+            </span>
+            <span className="text-right text-sm text-muted-foreground max-md:hidden">
+                {monitor.last_checked_at ? formatRelative(monitor.last_checked_at) : t('monitors.never')}
+            </span>
+        </li>
+    );
+}
+
+function StatusCounts({ monitors }: { monitors: MonitorSummary[] }) {
+    const order: DisplayStatus[] = ['up', 'down', 'pending', 'paused'];
+
+    return (
+        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            {order.map((status) => {
+                const count = monitors.filter((monitor) => displayStatus(monitor) === status).length;
+
+                return (
+                    count > 0 && (
+                        <li key={status} className="flex items-center gap-2">
+                            <StatusDot status={status} />
+                            <span className="font-mono text-foreground tabular-nums">{count}</span>
+                            {t(`monitors.status.${status}`)}
+                        </li>
+                    )
+                );
+            })}
+        </ul>
+    );
+}
+
+function EmptyState() {
+    return (
+        <div className="mt-6 flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-20 text-center">
+            <span className="flex size-10 items-center justify-center rounded-full bg-brand-soft text-brand">
+                <Activity className="size-5" />
+            </span>
+            <h2 className="font-medium">{t('monitors.empty.title')}</h2>
+            <p className="max-w-sm text-sm text-muted-foreground">{t('monitors.empty.description')}</p>
+        </div>
+    );
+}
+
+function displayStatus(monitor: MonitorSummary): DisplayStatus {
+    return monitor.paused ? 'paused' : monitor.status;
+}
