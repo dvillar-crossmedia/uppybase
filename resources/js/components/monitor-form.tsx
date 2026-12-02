@@ -3,7 +3,9 @@ import { Cable, Globe, HeartPulse, Radar, ShieldCheck, Signpost, type LucideIcon
 import type { FormEvent, ReactNode } from 'react';
 
 import { AlertChannelPicker } from '@/components/alert-channel-picker';
+import { environmentSuggestions } from '@/components/environment-label';
 import { Field } from '@/components/field';
+import { NamePicker } from '@/components/name-picker';
 import { Section } from '@/components/section';
 import { Segmented } from '@/components/segmented';
 import { TagInput } from '@/components/tag-input';
@@ -12,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { keepErrorsInView } from '@/lib/form';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import type { Channel, DnsRecordType, MonitorFormData, MonitorKind } from '@/types';
+import type { Channel, DnsRecordType, MonitorEnvironment, MonitorFormData, MonitorGroup, MonitorKind } from '@/types';
 import type { Tag } from '@/types/tags';
 
 const kinds: { value: MonitorKind; icon: LucideIcon }[] = [
@@ -29,11 +31,13 @@ const recordTypes = (['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT'] as const).map((va
 interface Props {
     monitor: MonitorFormData;
     tagOptions: Tag[];
+    groupOptions: MonitorGroup[];
+    environmentOptions: MonitorEnvironment[];
     channels: Channel[];
     submitLabel: string;
 }
 
-export function MonitorForm({ monitor, tagOptions, channels, submitLabel }: Props) {
+export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOptions, channels, submitLabel }: Props) {
     const form = useForm<MonitorFormData>({
         url: '',
         expected_status: '',
@@ -126,6 +130,31 @@ export function MonitorForm({ monitor, tagOptions, channels, submitLabel }: Prop
                     error={tagError}
                     onChange={(tags) => form.setData('tags', tags)}
                 />
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <NamePicker
+                        id="group"
+                        label={t('monitors.group.label')}
+                        hint={t('monitors.group.hint')}
+                        placeholder={t('monitors.group.placeholder')}
+                        value={data.group ?? null}
+                        options={groupOptions.map((group) => group.name)}
+                        maxLength={64}
+                        error={errors.group}
+                        onChange={(group) => form.setData('group', group)}
+                    />
+                    <NamePicker
+                        id="environment"
+                        label={t('monitors.environment.label')}
+                        hint={t('monitors.environment.hint')}
+                        placeholder={t('monitors.environment.placeholder')}
+                        value={data.environment ?? null}
+                        options={environmentSuggestions(environmentOptions.map((environment) => environment.name))}
+                        maxLength={32}
+                        error={errors.environment}
+                        onChange={(environment) => form.setData('environment', environment)}
+                    />
+                </div>
 
                 {data.kind === 'http' && (
                     <Field

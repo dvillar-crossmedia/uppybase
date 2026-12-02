@@ -13,12 +13,14 @@ pub struct PaletteMonitor {
     status: MonitorStatus,
     paused: bool,
     tags: Vec<Tag>,
+    group: Option<String>,
+    environment: Option<String>,
 }
 
 /// Everything the command palette can jump to, fetched when it opens.
 pub async fn show() -> laravel::Result<Json<Vec<PaletteMonitor>>> {
     let monitors = Monitor::query()
-        .with(Monitor::tags)
+        .with((Monitor::tags, Monitor::group, Monitor::environment))
         .order_by(Monitor::name.asc())
         .order_by(Monitor::id.asc())
         .get()
@@ -32,6 +34,8 @@ pub async fn show() -> laravel::Result<Json<Vec<PaletteMonitor>>> {
             status: monitor.status,
             paused: monitor.paused,
             tags: Tag::sorted(&monitor.tags),
+            group: monitor.group.as_ref().map(|group| group.name.clone()),
+            environment: monitor.environment.as_ref().map(|environment| environment.name.clone()),
         })
         .collect();
 

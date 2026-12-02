@@ -1,4 +1,4 @@
-use app::models::{CheckResult, Incident, Monitor, MonitorStatus, StatusPage, User};
+use app::models::{CheckResult, Incident, Monitor, MonitorEnvironment, MonitorGroup, MonitorStatus, StatusPage, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -41,6 +41,57 @@ async fn a_published_page_is_public_and_hides_internals(app: Application) -> lar
         .assert_dont_see("Internal")
         .assert_dont_see("503")
         .assert_dont_see("example.com");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn grouped_monitors_are_listed_under_their_group_without_environments(app: Application) -> laravel::Result<()> {
+    let page = create!(StatusPage::factory() { slug: "acme" }).await?;
+    let shop = create!(MonitorGroup::factory() { name: "Shop" }).await?;
+    let billing = create!(MonitorGroup::factory() { name: "billing" }).await?;
+    let staging = create!(MonitorEnvironment::factory() { name: "Staging" }).await?;
+    let checkout = create!(Monitor::factory() {
+        name: "Checkout",
+        group_id: Some(shop.id),
+        environment_id: Some(staging.id),
+    })
+    .await?;
+    let invoices = create!(Monitor::factory() { name: "Invoices", group_id: Some(billing.id) }).await?;
+    let api = create!(Monitor::factory() { name: "API" }).await?;
+    page.monitors().attach([&checkout, &invoices, &api]).await?;
+
+    let response = app.get("/status/acme").await;
+
+    response
+        .assert_inertia()
+        .has_count("status.monitors", 3)
+        .equals("status.monitors.0.name", "Invoices")
+        .equals("status.monitors.0.group", "billing")
+        .equals("status.monitors.1.name", "Checkout")
+        .equals("status.monitors.1.group", "Shop")
+        .equals("status.monitors.2.name", "API")
+        .equals("status.monitors.2.group", json!(null))
+        .missing("status.monitors.1.environment");
+    response.assert_dont_see("Staging");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_page_without_groups_lists_its_monitors_by_name(app: Application) -> laravel::Result<()> {
+    let page = create!(StatusPage::factory() { slug: "plain" }).await?;
+    let web = create!(Monitor::factory() { name: "Website" }).await?;
+    let api = create!(Monitor::factory() { name: "API" }).await?;
+    page.monitors().attach([&web, &api]).await?;
+
+    app.get("/status/plain")
+        .await
+        .assert_inertia()
+        .equals("status.monitors.0.name", "API")
+        .equals("status.monitors.0.group", json!(null))
+        .equals("status.monitors.1.name", "Website")
+        .equals("status.monitors.1.group", json!(null));
 
     Ok(())
 }

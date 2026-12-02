@@ -1,8 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ChevronLeft, Pause, Pencil, Play, Wrench } from 'lucide-react';
+import { ChevronLeft, FolderClosed, Pause, Pencil, Play, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { bucketLength } from '@/components/bucket-summary';
+import { EnvironmentLabel } from '@/components/environment-label';
+import { filterHref } from '@/components/monitor-filters';
 import { ResponseChart } from '@/components/response-chart';
 import { Segmented } from '@/components/segmented';
 import { StatusDot, displayStatus, statusLabel } from '@/components/status-dot';
@@ -63,8 +65,26 @@ export default function Show({ monitor, range, results, maintenance }: Props) {
                         <span className="truncate" style={{ viewTransitionName: `monitor-${monitor.id}` }}>
                             {monitor.name}
                         </span>
+                        {monitor.environment && (
+                            <EnvironmentLabel name={monitor.environment.name} className="min-w-10 shrink-[99]" />
+                        )}
                     </h1>
-                    <p className="mt-1 flex items-center gap-1.5 font-mono text-sm text-muted-foreground">
+                    <p className="mt-1 flex min-w-0 items-center gap-1.5 font-mono text-sm text-muted-foreground">
+                        {monitor.group && (
+                            <>
+                                <Link
+                                    href={filterHref({ group: monitor.group.name })}
+                                    aria-label={t('monitors.group.show', { name: monitor.group.name })}
+                                    className="flex min-w-0 shrink-[99] items-center gap-1 rounded-sm font-sans text-foreground outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                >
+                                    <FolderClosed className="size-3.5 shrink-0 text-muted-foreground" />
+                                    <span className="truncate">{monitor.group.name}</span>
+                                </Link>
+                                <span aria-hidden className="text-subtle">
+                                    ·
+                                </span>
+                            </>
+                        )}
                         <span className="text-subtle">{t(`monitors.kind.${monitor.kind}`)}</span>
                         {monitor.target && <span className="truncate">{monitor.target}</span>}
                     </p>

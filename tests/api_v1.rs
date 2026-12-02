@@ -1,4 +1,4 @@
-use app::models::{ApiKey, CheckResult, Monitor, MonitorStatus, NotificationChannel, Probe, Tag, User};
+use app::models::{ApiKey, CheckResult, Monitor, MonitorGroup, MonitorStatus, NotificationChannel, Probe, Tag, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -212,6 +212,81 @@ async fn clients_that_do_not_know_tags_or_channels_change_neither(app: Applicati
         .assert_json_path("tags", json!([]))
         .assert_json_path("alert_all_channels", true)
         .assert_json_path("notification_channel_ids", json!([]));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn groups_and_environments_round_trip_by_name(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token_for(&user).await?;
+    let acme = create!(MonitorGroup::factory() { name: "Acme" }).await?;
+
+    let created = app
+        .post("/api/v1/monitors")
+        .token(&token)
+        .json(json!({
+            "name": "Database",
+            "probe": { "type": "ping", "host": "db.internal" },
+            "group": "ACME",
+            "environment": "Production",
+        }))
+        .await;
+
+    created
+        .assert_created()
+        .assert_json_path("group.id", acme.id.to_string())
+        .assert_json_path("group.name", "Acme")
+        .assert_json_path("environment.name", "Production");
+    app.assert_database_count("monitor_groups", 1).await;
+
+    let id = created.json()["id"].as_str().unwrap().to_string();
+    let url = format!("/api/v1/monitors/{id}");
+    let probe = json!({ "type": "ping", "host": "db.internal" });
+
+    app.put(&url)
+        .token(&token)
+        .json(json!({ "name": "Database", "probe": probe }))
+        .await
+        .assert_ok()
+        .assert_json_path("group.name", "Acme")
+        .assert_json_path("environment.name", "Production");
+
+    app.put(&url)
+        .token(&token)
+        .json(json!({ "name": "Database", "probe": probe, "group": "Globex", "environment": null }))
+        .await
+        .assert_ok()
+        .assert_json_path("group.name", "Globex")
+        .assert_json_path("environment", json!(null));
+
+    app.get("/api/v1/monitors")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("0.group.name", "Globex")
+        .assert_json_path("0.environment", json!(null));
+    app.assert_model_exists(&acme).await;
+    app.assert_database_has("monitor_environments", json!({ "name": "Production" }))
+        .await;
+
+    app.post("/api/v1/monitors")
+        .token(&token)
+        .json(json!({
+            "name": "Cache",
+            "probe": { "type": "ping", "host": "cache.internal" },
+            "group": "x".repeat(65),
+        }))
+        .await
+        .assert_unprocessable();
+
+    app.post("/api/v1/monitors")
+        .token(&token)
+        .json(json!({ "name": "Cache", "probe": { "type": "ping", "host": "cache.internal" } }))
+        .await
+        .assert_created()
+        .assert_json_path("group", json!(null))
+        .assert_json_path("environment", json!(null));
 
     Ok(())
 }

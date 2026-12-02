@@ -1,11 +1,11 @@
 use laravel::db;
-use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{CheckResult, Incident, NotificationChannel, Tag};
+use crate::models::{CheckResult, Incident, MonitorEnvironment, MonitorGroup, NotificationChannel, Tag};
 
 #[model]
 pub struct Monitor {
@@ -33,6 +33,8 @@ pub struct Monitor {
     /// When false, only the channels in `notification_channels` are alerted.
     #[default]
     pub alert_all_channels: bool,
+    pub group_id: Option<Uuid>,
+    pub environment_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -44,6 +46,10 @@ pub struct Monitor {
     pub tags: BelongsToMany<Tag>,
     #[belongs_to_many]
     pub notification_channels: BelongsToMany<NotificationChannel>,
+    #[belongs_to]
+    pub group: BelongsTo<Option<MonitorGroup>>,
+    #[belongs_to]
+    pub environment: BelongsTo<Option<MonitorEnvironment>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -52,6 +58,36 @@ pub enum MonitorStatus {
     Pending,
     Up,
     Down,
+}
+
+/// How a monitor reads on the dashboard, ordered from least to most alarming.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DisplayStatus {
+    Paused,
+    Pending,
+    Up,
+    Maintenance,
+    Down,
+}
+
+impl Monitor {
+    /// A paused monitor reads as paused, and one under maintenance as such, whatever it last reported.
+    pub fn display_status(&self, is_under_maintenance: bool) -> DisplayStatus {
+        if self.paused {
+            return DisplayStatus::Paused;
+        }
+
+        if is_under_maintenance {
+            return DisplayStatus::Maintenance;
+        }
+
+        match self.status {
+            MonitorStatus::Pending => DisplayStatus::Pending,
+            MonitorStatus::Up => DisplayStatus::Up,
+            MonitorStatus::Down => DisplayStatus::Down,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, db::Json)]

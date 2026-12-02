@@ -1229,7 +1229,9 @@
                                         {
                                             "name": "web"
                                         }
-                                    ]
+                                    ],
+                                    "group": "Storefront",
+                                    "environment": "Production"
                                 }
                             },
                             "json": {
@@ -1590,6 +1592,8 @@
                     "status_changed_at",
                     "push_url",
                     "tags",
+                    "group",
+                    "environment",
                     "alert_all_channels",
                     "notification_channel_ids",
                     "created_at",
@@ -1655,6 +1659,28 @@
                             "$ref": "#/components/schemas/Tag"
                         }
                     },
+                    "group": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/Group"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "The group the monitor belongs to, such as everything of one customer or product; `null` when it is in none."
+                    },
+                    "environment": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/Environment"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Where the monitored service runs, such as Production or Staging; `null` when none is set."
+                    },
                     "alert_all_channels": {
                         "type": "boolean",
                         "description": "Whether every enabled notification channel is alerted. When `false`, only `notification_channel_ids` are, and an empty list alerts nobody."
@@ -1698,6 +1724,14 @@
                             "color": "pink"
                         }
                     ],
+                    "group": {
+                        "id": "0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c51",
+                        "name": "Storefront"
+                    },
+                    "environment": {
+                        "id": "0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c52",
+                        "name": "Production"
+                    },
                     "alert_all_channels": true,
                     "notification_channel_ids": [],
                     "created_at": "2026-01-02T10:00:00.000000Z",
@@ -1743,6 +1777,16 @@
                         },
                         "description": "The monitor's tags, replacing the current ones. Tags are matched by name regardless of case and created when new. Kept when left out."
                     },
+                    "group": {
+                        "type": ["string", "null"],
+                        "maxLength": 64,
+                        "description": "The name of the monitor's group, matched regardless of case and created when new. `null` takes the monitor out of its group; kept when left out."
+                    },
+                    "environment": {
+                        "type": ["string", "null"],
+                        "maxLength": 32,
+                        "description": "The name of the monitor's environment, such as `Production`, `Staging`, `Development` or `Testing`; matched regardless of case and created when new. `null` clears it; kept when left out."
+                    },
                     "alert_all_channels": {
                         "type": ["boolean", "null"],
                         "description": "`true` on create when left out; kept on update when left out."
@@ -1769,6 +1813,30 @@
                     },
                     "color": {
                         "$ref": "#/components/schemas/TagColor"
+                    }
+                }
+            },
+            "Group": {
+                "type": "object",
+                "required": ["id", "name"],
+                "properties": {
+                    "id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                }
+            },
+            "Environment": {
+                "type": "object",
+                "required": ["id", "name"],
+                "properties": {
+                    "id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "name": {
+                        "type": "string"
                     }
                 }
             },

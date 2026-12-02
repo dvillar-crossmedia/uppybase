@@ -2,6 +2,7 @@ import { Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import { Field } from '@/components/field';
+import { MonitorChecklist } from '@/components/monitor-checklist';
 import { Section } from '@/components/section';
 import { Segmented } from '@/components/segmented';
 import { Button } from '@/components/ui/button';
@@ -76,13 +77,6 @@ export function MaintenanceWindowForm({ window, monitors, submitLabel }: Props) 
         } else {
             form.post('/maintenance', keepErrorsInView);
         }
-    }
-
-    function toggleMonitor(id: string, checked: boolean) {
-        form.setData(
-            'monitor_ids',
-            checked ? [...data.monitor_ids, id] : data.monitor_ids.filter((existing) => existing !== id),
-        );
     }
 
     function toggleDay(day: DayOfWeek) {
@@ -269,22 +263,11 @@ export function MaintenanceWindowForm({ window, monitors, submitLabel }: Props) 
                     (monitors.length === 0 ? (
                         <p className="text-sm text-muted-foreground">{t('maintenance.form.noMonitors')}</p>
                     ) : (
-                        <ul className="grid gap-1">
-                            {monitors.map((monitor) => (
-                                <li key={monitor.id}>
-                                    <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-accent">
-                                        <Checkbox
-                                            checked={data.monitor_ids.includes(monitor.id)}
-                                            onCheckedChange={(checked) => toggleMonitor(monitor.id, checked === true)}
-                                        />
-                                        <span className="text-sm font-medium">{monitor.name}</span>
-                                        <span className="font-mono text-xs text-subtle">
-                                            {t(`monitors.kind.${monitor.kind}`)}
-                                        </span>
-                                    </label>
-                                </li>
-                            ))}
-                        </ul>
+                        <MonitorChecklist
+                            monitors={monitors}
+                            selected={data.monitor_ids}
+                            onChange={(ids) => form.setData('monitor_ids', ids)}
+                        />
                     ))}
                 {errors.monitor_ids && <p className="text-sm text-destructive">{errors.monitor_ids}</p>}
             </Section>

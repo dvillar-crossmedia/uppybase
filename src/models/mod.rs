@@ -4,6 +4,8 @@ mod incident;
 mod invitation;
 mod maintenance_window;
 mod monitor;
+mod monitor_environment;
+mod monitor_group;
 mod notification_channel;
 mod status_page;
 mod tag;
@@ -16,7 +18,11 @@ pub use invitation::Invitation;
 pub use maintenance_window::{
     DayOfWeek, Frequency, FrequencyKind, MaintenanceWindow, MaintenanceWindowFactory, Occurrence, Recurrence,
 };
-pub use monitor::{DnsRecordType, JsonAssertion, Monitor, MonitorFactory, MonitorStatus, Probe, ProbeKind};
+pub use monitor::{
+    DisplayStatus, DnsRecordType, JsonAssertion, Monitor, MonitorFactory, MonitorStatus, Probe, ProbeKind,
+};
+pub use monitor_environment::{MonitorEnvironment, MonitorEnvironmentFactory};
+pub use monitor_group::{MonitorGroup, MonitorGroupFactory};
 pub use notification_channel::{ChannelConfig, ChannelKind, NotificationChannel, NotificationChannelFactory};
 pub use status_page::{StatusPage, StatusPageFactory};
 pub use tag::{Tag, TagColor, TagFactory};

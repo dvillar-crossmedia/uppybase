@@ -3,7 +3,10 @@ use laravel::model::{create, row};
 use laravel::prelude::*;
 
 use crate::actions::rollups;
-use crate::models::{CheckResult, DnsRecordType, Incident, Monitor, MonitorStatus, Probe, StatusPage, User};
+use crate::models::{
+    CheckResult, DnsRecordType, Incident, Monitor, MonitorEnvironment, MonitorGroup, MonitorStatus, Probe, StatusPage,
+    User,
+};
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
@@ -30,6 +33,11 @@ pub async fn demo() -> laravel::Result<()> {
 
     // Every target is real, so live checks carry the seeded history on; `.invalid` never resolves and keeps
     // the Checkout outage going.
+    let storefront = create!(MonitorGroup { name: "Storefront" }).await?;
+    let platform = create!(MonitorGroup { name: "Platform" }).await?;
+    let production = create!(MonitorEnvironment { name: "Production" }).await?;
+    let staging = create!(MonitorEnvironment { name: "Staging" }).await?;
+
     let monitors = [
         ("Marketing site", http("https://example.com"), 180, Outage::None),
         ("API", http("https://example.org"), 90, Outage::Between(840, 815)),
@@ -78,6 +86,10 @@ pub async fn demo() -> laravel::Result<()> {
     .await?;
 
     for (seed, (name, probe, base_ms, outage)) in (0..).zip(monitors) {
+        let group = match name {
+            "Marketing site" | "Certificate" | "Checkout" => &storefront,
+            _ => &platform,
+        };
         let status = if outage.is_down(0) {
             MonitorStatus::Down
         } else {
@@ -88,6 +100,8 @@ pub async fn demo() -> laravel::Result<()> {
             probe,
             status,
             last_checked_at: laravel::now(),
+            group_id: Some(group.id),
+            environment_id: Some(production.id),
         })
         .await?;
 
@@ -96,8 +110,18 @@ pub async fn demo() -> laravel::Result<()> {
         page.monitors().attach(&monitor).await?;
     }
 
-    create!(Monitor::factory().push() { name: "Nightly backup", next_check_at: never() }).await?;
-    create!(Monitor::factory().paused() { name: "Staging" }).await?;
+    create!(Monitor::factory().push() {
+        name: "Nightly backup",
+        next_check_at: never(),
+        environment_id: Some(production.id),
+    })
+    .await?;
+    create!(Monitor::factory().paused() {
+        name: "Staging",
+        group_id: Some(storefront.id),
+        environment_id: Some(staging.id),
+    })
+    .await?;
 
     // The history went in bulk, past the per-check rollup, so status pages need it rolled up.
     rollups::rebuild(laravel::now().minus(HISTORY_DAYS.days()).date()).await?;

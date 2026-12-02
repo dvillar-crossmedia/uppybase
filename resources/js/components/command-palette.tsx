@@ -1,8 +1,23 @@
 import { router, usePage } from '@inertiajs/react';
 import { Command } from 'cmdk';
-import { Activity, LogOut, Monitor, Moon, Pause, Pencil, Play, Plus, Search, Sun, type LucideIcon } from 'lucide-react';
+import {
+    Activity,
+    FolderClosed,
+    Layers,
+    LogOut,
+    Monitor,
+    Moon,
+    Pause,
+    Pencil,
+    Play,
+    Plus,
+    Search,
+    Sun,
+    type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { filterHref } from '@/components/monitor-filters';
 import { StatusDot } from '@/components/status-dot';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useTheme } from '@/hooks/use-theme';
@@ -18,6 +33,8 @@ interface PaletteMonitor {
     status: MonitorStatus;
     paused: boolean;
     tags: Tag[];
+    group: string | null;
+    environment: string | null;
 }
 
 interface PageProps {
@@ -68,6 +85,9 @@ export function CommandPalette() {
         setOpen(false);
         action();
     }
+
+    const groups = distinct(monitors.map((monitor) => monitor.group));
+    const environments = distinct(monitors.map((monitor) => monitor.environment));
 
     const current =
         props.monitor?.id && props.monitor.name
@@ -137,7 +157,7 @@ export function CommandPalette() {
                             {monitors.map((monitor, index) => (
                                 <Command.Item
                                     key={monitor.id}
-                                    value={`${monitor.name} ${monitor.target ?? ''} ${monitor.tags.map((tag) => tag.name).join(' ')} ${index}`}
+                                    value={`${monitor.name} ${monitor.target ?? ''} ${monitor.group ?? ''} ${monitor.environment ?? ''} ${monitor.tags.map((tag) => tag.name).join(' ')} ${index}`}
                                     onSelect={() => run(() => router.visit(`/monitors/${monitor.id}`))}
                                     className={itemClass}
                                 >
@@ -147,10 +167,38 @@ export function CommandPalette() {
                                         className="mx-1"
                                     />
                                     <span className="truncate">{monitor.name}</span>
+                                    {monitor.group && (
+                                        <span className="shrink-[99] truncate text-xs text-muted-foreground">
+                                            {monitor.group}
+                                        </span>
+                                    )}
                                     <span className="ml-auto truncate pl-4 font-mono text-xs text-muted-foreground">
                                         {monitor.target ?? t(`monitors.kind.${monitor.kind}`)}
                                     </span>
                                 </Command.Item>
+                            ))}
+                        </Group>
+                    )}
+
+                    {groups.length + environments.length > 0 && (
+                        <Group heading={t('palette.filters')}>
+                            {groups.map((name) => (
+                                <Item
+                                    key={`group-${name}`}
+                                    icon={FolderClosed}
+                                    onSelect={() => run(() => router.visit(filterHref({ group: name })))}
+                                >
+                                    {t('palette.group', { name })}
+                                </Item>
+                            ))}
+                            {environments.map((name) => (
+                                <Item
+                                    key={`environment-${name}`}
+                                    icon={Layers}
+                                    onSelect={() => run(() => router.visit(filterHref({ environment: name })))}
+                                >
+                                    {t('palette.environment', { name })}
+                                </Item>
                             ))}
                         </Group>
                     )}
@@ -183,6 +231,13 @@ export function CommandPalette() {
                 </Command.List>
             </Command.Dialog>
         </>
+    );
+}
+
+/** Every name once, in the order people read them. */
+function distinct(names: (string | null)[]): string[] {
+    return [...new Set(names.filter((name): name is string => name !== null))].sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: 'base' }),
     );
 }
 

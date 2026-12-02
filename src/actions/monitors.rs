@@ -5,7 +5,7 @@ use laravel::str::Uuid;
 
 use crate::actions::probes::Outcome;
 use crate::actions::tags::{self, TagChoice};
-use crate::actions::{engine, maintenance, rollups};
+use crate::actions::{engine, environments, groups, maintenance, rollups};
 use crate::events::MonitorStatusChanged;
 use crate::jobs::CheckMonitor;
 use crate::models::{CheckResult, Incident, Monitor, MonitorStatus, NotificationChannel, Probe};
@@ -19,6 +19,10 @@ pub struct MonitorSettings {
     pub retries: i32,
     /// `None` leaves the monitor's tags as they are.
     pub tags: Option<Vec<TagChoice>>,
+    /// The group by name. `None` keeps the current one and `Some(None)` takes the monitor out of its group.
+    pub group: Option<Option<String>>,
+    /// The environment by name, kept and cleared like `group`.
+    pub environment: Option<Option<String>>,
     /// `None` keeps the current choice; a new monitor alerts every channel.
     pub alert_all_channels: Option<bool>,
     /// The channels alerted when not all of them are. `None` keeps the current selection.
@@ -72,6 +76,8 @@ impl MonitorSettings {
 pub async fn create(settings: MonitorSettings) -> laravel::Result<Monitor> {
     let push_token = (settings.probe == Probe::Push).then(|| laravel::str::random(32));
     let next_check_at = settings.first_deadline();
+    let group_id = groups::resolve(settings.group.flatten().as_deref()).await?;
+    let environment_id = environments::resolve(settings.environment.flatten().as_deref()).await?;
 
     let monitor = create!(Monitor {
         name: settings.name,
@@ -82,6 +88,8 @@ pub async fn create(settings: MonitorSettings) -> laravel::Result<Monitor> {
         push_token,
         next_check_at,
         alert_all_channels: settings.alert_all_channels.unwrap_or(true),
+        group_id,
+        environment_id,
     })
     .await?;
 
@@ -96,6 +104,14 @@ pub async fn update(mut monitor: Monitor, settings: MonitorSettings) -> laravel:
         (_, existing) => existing,
     };
     let next_check_at = settings.first_deadline();
+    let group_id = match settings.group {
+        Some(name) => groups::resolve(name.as_deref()).await?,
+        None => monitor.group_id,
+    };
+    let environment_id = match settings.environment {
+        Some(name) => environments::resolve(name.as_deref()).await?,
+        None => monitor.environment_id,
+    };
 
     update!(monitor {
         name: settings.name,
@@ -106,6 +122,8 @@ pub async fn update(mut monitor: Monitor, settings: MonitorSettings) -> laravel:
         push_token,
         next_check_at,
         alert_all_channels: settings.alert_all_channels.unwrap_or(monitor.alert_all_channels),
+        group_id,
+        environment_id,
     })
     .await?;
 

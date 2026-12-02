@@ -37,6 +37,8 @@ pub enum Overall {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PublicMonitor {
     pub name: String,
+    /// The group heading the monitor is listed under, if it has one.
+    pub group: Option<String>,
     pub status: MonitorStatus,
     pub paused: bool,
     pub maintenance: bool,
@@ -79,8 +81,12 @@ pub async fn forget_all() -> laravel::Result<()> {
 }
 
 async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
-    let mut monitors = page.monitors().get().await?;
-    monitors.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut monitors = page.monitors().query().with(Monitor::group).get().await?;
+    monitors.sort_by_key(|monitor| {
+        let group = monitor.group.as_ref().map(|group| group.name.to_lowercase());
+
+        (group.is_none(), group, monitor.name.clone())
+    });
     let ids: Vec<Uuid> = monitors.iter().map(|monitor| monitor.id).collect();
 
     let mut history = uptime::daily_history(&ids, HISTORY_DAYS).await?;
@@ -97,6 +103,7 @@ async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
             let failures: i64 = buckets.iter().map(|bucket| bucket.failures).sum();
 
             PublicMonitor {
+                group: monitor.group.as_ref().map(|group| group.name.clone()),
                 name: monitor.name,
                 status: monitor.status,
                 paused: monitor.paused,

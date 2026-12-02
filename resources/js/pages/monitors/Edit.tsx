@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { AppLayout } from '@/layouts/app-layout';
 import { FormPage } from '@/layouts/form-page';
 import { t } from '@/lib/i18n';
-import type { Channel, MonitorFormData } from '@/types';
+import type { Channel, MonitorEnvironment, MonitorFormData, MonitorGroup } from '@/types';
 import type { Tag } from '@/types/tags';
 
 interface Props {
@@ -27,10 +27,20 @@ interface Props {
     paused: boolean;
     pushUrl: string | null;
     tagOptions: Tag[];
+    groupOptions: MonitorGroup[];
+    environmentOptions: MonitorEnvironment[];
     channels: Channel[];
 }
 
-export default function Edit({ monitor, paused, pushUrl, tagOptions, channels }: Props) {
+export default function Edit({
+    monitor,
+    paused,
+    pushUrl,
+    tagOptions,
+    groupOptions,
+    environmentOptions,
+    channels,
+}: Props) {
     return (
         <FormPage title={t('monitors.edit.title')}>
             <div className="grid gap-6">
@@ -40,6 +50,8 @@ export default function Edit({ monitor, paused, pushUrl, tagOptions, channels }:
                     key={monitor.id}
                     monitor={monitor}
                     tagOptions={tagOptions}
+                    groupOptions={groupOptions}
+                    environmentOptions={environmentOptions}
                     channels={channels}
                     submitLabel={t('monitors.edit.submit')}
                 />

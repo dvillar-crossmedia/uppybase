@@ -4,11 +4,11 @@ use laravel::prelude::*;
 use laravel::session::StartSession;
 
 use crate::http::handlers::{
-    accepted_invitations, api_keys, api_reference, command_palette, invitation_resends, invitations,
-    maintenance_windows, monitor_pauses, monitors, notification_channel_tests, notification_channels,
-    password_reset_links, password_resets, passwords, profile, public_status_pages, recovery_codes, security, sessions,
-    settings, setup, status_pages, tags, two_factor, two_factor_challenges, two_factor_confirmations, user_two_factor,
-    users,
+    accepted_invitations, api_keys, api_reference, command_palette, environments, group_pauses, groups,
+    invitation_resends, invitations, maintenance_windows, monitor_pauses, monitors, notification_channel_tests,
+    notification_channels, password_reset_links, password_resets, passwords, profile, public_status_pages,
+    recovery_codes, security, sessions, settings, setup, status_pages, tags, two_factor, two_factor_challenges,
+    two_factor_confirmations, user_two_factor, users,
 };
 use crate::http::middleware::require_admin;
 
@@ -73,6 +73,8 @@ fn admin_routes(route: &mut Router) {
     route.delete("/monitors/{monitor}", monitors::destroy);
     route.post("/monitors/{monitor}/pause", monitor_pauses::store);
     route.delete("/monitors/{monitor}/pause", monitor_pauses::destroy);
+    route.post("/groups/{monitor_group}/pause", group_pauses::store);
+    route.delete("/groups/{monitor_group}/pause", group_pauses::destroy);
 
     route.get("/notifications", notification_channels::index);
     route.get("/notifications/create", notification_channels::create);
@@ -109,8 +111,17 @@ fn admin_routes(route: &mut Router) {
     route.delete("/settings/invitations/{invitation}", invitations::destroy);
     route.post("/settings/invitations/{invitation}/resend", invitation_resends::store);
 
+    route.get("/settings/groups", groups::index);
+    route.post("/settings/groups", groups::store);
+    route.put("/settings/groups/{monitor_group}", groups::update);
+    route.delete("/settings/groups/{monitor_group}", groups::destroy);
+
     route.get("/settings/tags", tags::index);
     route.post("/settings/tags", tags::store);
     route.put("/settings/tags/{tag}", tags::update);
     route.delete("/settings/tags/{tag}", tags::destroy);
+
+    route.get("/settings/environments", environments::index);
+    route.put("/settings/environments/{monitor_environment}", environments::update);
+    route.delete("/settings/environments/{monitor_environment}", environments::destroy);
 }

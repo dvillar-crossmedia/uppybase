@@ -1,13 +1,13 @@
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use serde::Serialize;
 
 use crate::actions::monitors::{self as monitor_actions, MonitorSettings};
 use crate::actions::tags::TagChoice;
 use crate::http::handlers::heartbeats;
-use crate::models::{Monitor, MonitorStatus, NotificationChannel, Probe, Tag};
+use crate::models::{Monitor, MonitorEnvironment, MonitorGroup, MonitorStatus, NotificationChannel, Probe, Tag};
 
 #[derive(Serialize)]
 pub struct MonitorResource {
@@ -24,6 +24,8 @@ pub struct MonitorResource {
     /// Where a push monitor's service reports in; absent for every other kind.
     push_url: Option<String>,
     tags: Vec<Tag>,
+    group: Option<MonitorGroup>,
+    environment: Option<MonitorEnvironment>,
     /// When false, only `notification_channel_ids` are alerted, and an empty list alerts nobody.
     alert_all_channels: bool,
     notification_channel_ids: Vec<Uuid>,
@@ -34,7 +36,12 @@ pub struct MonitorResource {
 impl MonitorResource {
     pub async fn new(mut monitor: Monitor) -> laravel::Result<Self> {
         monitor
-            .load_missing((Monitor::tags, Monitor::notification_channels))
+            .load_missing((
+                Monitor::tags,
+                Monitor::notification_channels,
+                Monitor::group,
+                Monitor::environment,
+            ))
             .await?;
 
         let push_url = match &monitor.push_token {
@@ -55,6 +62,8 @@ impl MonitorResource {
             status_changed_at: monitor.status_changed_at,
             push_url,
             tags: Tag::sorted(&monitor.tags),
+            group: (*monitor.group).clone(),
+            environment: (*monitor.environment).clone(),
             alert_all_channels: monitor.alert_all_channels,
             notification_channel_ids: monitor.notification_channels.iter().map(|channel| channel.id).collect(),
             created_at: monitor.created_at,
@@ -75,6 +84,12 @@ pub struct MonitorInput {
     /// Omitted keeps the monitor's tags; a list replaces them.
     #[validate(max_items(20))]
     tags: Option<Vec<TagChoice>>,
+    /// Omitted keeps the monitor's group, `null` takes it out of its group.
+    #[validate(max_length(64))]
+    group: Sometimes<Option<String>>,
+    /// Omitted keeps the monitor's environment, `null` clears it.
+    #[validate(max_length(32))]
+    environment: Sometimes<Option<String>>,
     alert_all_channels: Option<bool>,
     #[validate(max_items(100), each(exists(NotificationChannel::id)))]
     notification_channel_ids: Option<Vec<Uuid>>,
@@ -82,7 +97,12 @@ pub struct MonitorInput {
 
 pub async fn index() -> laravel::Result<Json<Vec<MonitorResource>>> {
     let monitors = Monitor::query()
-        .with((Monitor::tags, Monitor::notification_channels))
+        .with((
+            Monitor::tags,
+            Monitor::notification_channels,
+            Monitor::group,
+            Monitor::environment,
+        ))
         .order_by(Monitor::name.asc())
         .order_by(Monitor::id.asc())
         .get()
@@ -127,6 +147,8 @@ impl MonitorInput {
             timeout_seconds: self.timeout_seconds.unwrap_or(10),
             retries: self.retries.unwrap_or(0),
             tags: self.tags,
+            group: self.group.present().cloned(),
+            environment: self.environment.present().cloned(),
             alert_all_channels: self.alert_all_channels,
             notification_channel_ids: self.notification_channel_ids,
         };
