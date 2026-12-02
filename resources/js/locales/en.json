@@ -316,7 +316,10 @@
         "maintenance_deleted": "{name} deleted",
         "two_factor_enabled": "Two-factor authentication is on",
         "two_factor_disabled": "Two-factor authentication is off",
-        "two_factor_reset": "Two-factor authentication reset for {name}"
+        "two_factor_reset": "Two-factor authentication reset for {name}",
+        "tag_created": "{name} created",
+        "tag_updated": "{name} saved",
+        "tag_deleted": "{name} deleted"
     },
     "notifications": {
         "title": "Notifications",
@@ -594,9 +597,47 @@
             "revoke": "Revoke"
         }
     },
+    "tags": {
+        "title": "Tags",
+        "description": "Tags group monitors on the overview. Renaming or recoloring a tag changes it on every monitor that wears it.",
+        "new": "New tag",
+        "edit": "Edit",
+        "delete": "Delete",
+        "cancel": "Cancel",
+        "empty": {
+            "title": "No tags yet",
+            "description": "Create a tag here or add one while editing a monitor, then filter the overview by it."
+        },
+        "count": {
+            "none": "Not used",
+            "one": "1 monitor",
+            "other": "{count} monitors",
+            "show": "Show monitors tagged {name}"
+        },
+        "form": {
+            "createTitle": "New tag",
+            "createDescription": "Give monitors a shared label you can filter the overview by.",
+            "create": "Create tag",
+            "editTitle": "Edit tag",
+            "editDescription": "Changes apply to every monitor with this tag.",
+            "save": "Save changes",
+            "name": "Name",
+            "namePlaceholder": "production",
+            "color": "Color",
+            "preview": "Preview"
+        },
+        "confirm": {
+            "title": "Delete {name}?",
+            "none": "No monitor uses this tag.",
+            "one": "1 monitor will lose this tag. The monitor itself is kept.",
+            "other": "{count} monitors will lose this tag. The monitors themselves are kept.",
+            "submit": "Delete tag"
+        }
+    },
     "settings": {
         "title": "Settings",
         "team": "Team",
+        "tags": "Tags",
         "apiKeys": "API keys",
         "security": "Security",
         "done": "Done"

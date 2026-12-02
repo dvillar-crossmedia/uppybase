@@ -6,7 +6,7 @@ use laravel::session::StartSession;
 use crate::http::handlers::{
     accepted_invitations, api_keys, api_reference, command_palette, invitations, maintenance_windows, monitor_pauses,
     monitors, notification_channel_tests, notification_channels, public_status_pages, recovery_codes, security,
-    sessions, settings, setup, status_pages, two_factor, two_factor_challenges, two_factor_confirmations,
+    sessions, settings, setup, status_pages, tags, two_factor, two_factor_challenges, two_factor_confirmations,
     user_two_factor, users,
 };
 use crate::http::middleware::require_admin;
@@ -97,4 +97,9 @@ fn admin_routes(route: &mut Router) {
     route.delete("/settings/team/{user}/two-factor", user_two_factor::destroy);
     route.post("/settings/invitations", invitations::store);
     route.delete("/settings/invitations/{invitation}", invitations::destroy);
+
+    route.get("/settings/tags", tags::index);
+    route.post("/settings/tags", tags::store);
+    route.put("/settings/tags/{tag}", tags::update);
+    route.delete("/settings/tags/{tag}", tags::destroy);
 }

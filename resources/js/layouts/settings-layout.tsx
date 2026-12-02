@@ -1,5 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { KeyRound, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { KeyRound, ShieldCheck, Tags, Users, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -16,6 +16,7 @@ interface Props {
 
 const sections: { href: string; label: string; icon: LucideIcon; adminOnly: boolean }[] = [
     { href: '/settings/team', label: t('settings.team'), icon: Users, adminOnly: true },
+    { href: '/settings/tags', label: t('settings.tags'), icon: Tags, adminOnly: true },
     { href: '/settings/api-keys', label: t('settings.apiKeys'), icon: KeyRound, adminOnly: false },
     { href: '/settings/security', label: t('settings.security'), icon: ShieldCheck, adminOnly: false },
 ];

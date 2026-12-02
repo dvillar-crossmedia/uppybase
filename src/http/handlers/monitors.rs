@@ -76,7 +76,8 @@ struct MonitorSummary {
 
 #[laravel::auth::page(home)]
 pub async fn index(Query(query): Query<IndexQuery>) -> laravel::Result<Page> {
-    let tags = Tag::query().order_by(Tag::name.asc()).get().await?;
+    // Tags no monitor wears would only filter down to an empty page...
+    let tags = Tag::query().has(Tag::monitors).order_by(Tag::name.asc()).get().await?;
     // A filter naming a tag that no longer exists shows everything rather than an empty page...
     let tag = query.tag.filter(|name| tags.iter().any(|tag| &tag.name == name));
 

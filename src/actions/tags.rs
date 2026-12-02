@@ -19,9 +19,7 @@ pub async fn resolve(choices: Vec<TagChoice>) -> laravel::Result<Vec<Uuid>> {
 
     for choice in choices {
         let name = choice.name.trim();
-        let existing = known
-            .iter_mut()
-            .find(|tag| tag.name.to_lowercase() == name.to_lowercase());
+        let existing = known.iter_mut().find(|tag| is_same_name(&tag.name, name));
 
         let id = match existing {
             Some(tag) => {
@@ -53,9 +51,13 @@ pub async fn resolve(choices: Vec<TagChoice>) -> laravel::Result<Vec<Uuid>> {
     Ok(ids)
 }
 
-/// Tags live only as long as some monitor wears them, so the filter never offers an empty group.
-pub async fn prune() -> laravel::Result<()> {
-    Tag::query().doesnt_have(Tag::monitors).delete().await?;
+/// The tag that already goes by this name, if any. Names are unique regardless of case.
+pub async fn named(name: &str) -> laravel::Result<Option<Tag>> {
+    let tags = Tag::all().await?;
 
-    Ok(())
+    Ok(tags.into_iter().find(|tag| is_same_name(&tag.name, name)))
+}
+
+fn is_same_name(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
 }
