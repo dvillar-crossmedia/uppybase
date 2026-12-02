@@ -1,4 +1,6 @@
+use app::mail::TeamInvitation;
 use app::models::{Invitation, Role, User};
+use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -190,4 +192,82 @@ async fn people_can_be_removed_except_yourself_and_the_last_admin(app: Applicati
     app.assert_database_count("users", 1).await;
 
     Ok(())
+}
+
+#[laravel::test]
+async fn an_invitation_is_emailed_with_its_join_link(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let admin = create!(User::factory() { name: "Abigail" }).await?;
+
+    let response = app
+        .post("/settings/invitations")
+        .acting_as(&admin)
+        .json(json!({ "email": "new@example.com", "role": "viewer" }))
+        .follow_redirects()
+        .await;
+
+    mail.assert_queued_times::<TeamInvitation>(1);
+    let queued = mail.queued::<TeamInvitation>();
+    let invitation = &queued[0];
+    let url = invitation.mailable().url.clone();
+
+    assert!(invitation.has_to("new@example.com"));
+    assert_eq!(invitation.mailable().inviter, "Abigail");
+    assert!(url.starts_with("http") && url.contains("/join/"));
+    assert!(
+        invitation
+            .text()
+            .is_some_and(|text| text.contains(&url) && text.contains("a viewer"))
+    );
+    response.assert_inertia().flash("invitation.url", url.as_str());
+
+    app.get(join_path(&url))
+        .await
+        .assert_inertia()
+        .component("auth/AcceptInvitation");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn resending_an_invitation_emails_a_fresh_link(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let admin = User::factory().create().await?;
+    let viewer = User::factory().viewer().create().await?;
+    let invitation = create!(Invitation {
+        email: "new@example.com",
+        role: Role::Admin,
+        token_hash: Invitation::hash("first-token"),
+        expires_at: laravel::now().plus(1.hour()),
+    })
+    .await?;
+    let resend = format!("/settings/invitations/{}/resend", invitation.id);
+
+    app.post(&resend).acting_as(&viewer).await.assert_forbidden();
+    mail.assert_nothing_sent();
+
+    app.post(&resend)
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/settings/team");
+
+    mail.assert_queued_where::<TeamInvitation>(|queued| {
+        queued.has_to("new@example.com") && queued.mailable().role == Role::Admin
+    });
+    let url = mail.queued::<TeamInvitation>()[0].mailable().url.clone();
+
+    let refreshed = Invitation::find_or_fail(invitation.id).await?;
+    assert!(refreshed.expires_at > laravel::now().plus(6.days()).timestamp());
+    app.get("/join/first-token").await.assert_not_found();
+    app.get(join_path(&url))
+        .await
+        .assert_inertia()
+        .component("auth/AcceptInvitation")
+        .equals("email", "new@example.com");
+
+    Ok(())
+}
+
+fn join_path(url: &str) -> String {
+    format!("/join/{}", url.rsplit("/join/").next().unwrap())
 }

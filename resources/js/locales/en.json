@@ -24,7 +24,8 @@
             "email": "Email",
             "password": "Password",
             "remember": "Keep me logged in",
-            "submit": "Log in"
+            "submit": "Log in",
+            "forgot": "Forgot your password?"
         },
         "setup": {
             "title": "Welcome to uppybase",
@@ -44,11 +45,40 @@
             "passwordHint": "At least 8 characters.",
             "passwordConfirmation": "Confirm password",
             "submit": "Create account"
+        },
+        "forgot": {
+            "title": "Reset your password",
+            "description": "Enter your email and we'll send you a link to choose a new password.",
+            "email": "Email",
+            "submit": "Email me a reset link",
+            "sent": "If that email has an account, a reset link is on its way. It expires in 60 minutes.",
+            "back": "Back to log in"
+        },
+        "reset": {
+            "title": "Choose a new password",
+            "description": "Your new password replaces the old one and signs you out everywhere else.",
+            "email": "Email",
+            "password": "New password",
+            "passwordHint": "At least 8 characters.",
+            "passwordConfirmation": "Confirm new password",
+            "submit": "Reset password",
+            "expiredTitle": "This link no longer works",
+            "expiredDescription": "Reset links work once and expire after 60 minutes. Ask for a new one to continue.",
+            "requestNew": "Send a new link"
         }
     },
     "security": {
         "title": "Security",
-        "description": "Protect your account with a second step when you log in.",
+        "description": "Your password and the second step you take when you log in.",
+        "changePassword": {
+            "title": "Password",
+            "description": "Changing your password signs you out on every other device.",
+            "current": "Current password",
+            "new": "New password",
+            "hint": "At least 8 characters.",
+            "confirmation": "Confirm new password",
+            "submit": "Change password"
+        },
         "twoFactor": {
             "title": "Two-factor authentication",
             "on": "On",
@@ -316,7 +346,11 @@
         "maintenance_deleted": "{name} deleted",
         "two_factor_enabled": "Two-factor authentication is on",
         "two_factor_disabled": "Two-factor authentication is off",
-        "two_factor_reset": "Two-factor authentication reset for {name}"
+        "two_factor_reset": "Two-factor authentication reset for {name}",
+        "invitation_resent": "Invitation sent to {name} again. Earlier links no longer work",
+        "profile_updated": "Profile saved",
+        "password_updated": "Password changed",
+        "password_reset": "Password reset. Log in with your new password"
     },
     "notifications": {
         "title": "Notifications",
@@ -581,21 +615,32 @@
         "invite": {
             "title": "Invite someone",
             "email": "Email address",
-            "submit": "Create invite link",
-            "created": "Share this link with {email}. It works once and expires in 7 days.",
+            "submit": "Send invitation",
+            "created": "We emailed {email} an invitation. You can also share this link yourself; it works once and expires in 7 days.",
             "copy": "Copy",
             "copied": "Copied",
             "open": "Invite",
-            "description": "They get a link to create their own account."
+            "description": "They get an email with a link to create their own account."
         },
         "invitations": {
             "title": "Open invitations",
             "expires": "Expires {time}",
-            "revoke": "Revoke"
+            "revoke": "Revoke",
+            "resend": "Resend"
         }
+    },
+    "profile": {
+        "title": "Profile",
+        "description": "Your name and the email address you log in with.",
+        "details": "Account",
+        "name": "Name",
+        "email": "Email",
+        "emailHint": "You log in with this address, and password reset links go to it.",
+        "save": "Save"
     },
     "settings": {
         "title": "Settings",
+        "profile": "Profile",
         "team": "Team",
         "apiKeys": "API keys",
         "security": "Security",

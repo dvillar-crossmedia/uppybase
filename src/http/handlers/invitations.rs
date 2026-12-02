@@ -4,7 +4,8 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::http::handlers::{accepted_invitations, users};
+use crate::actions::invitations;
+use crate::http::handlers::users;
 use crate::http::toast;
 use crate::models::{Invitation, Role, User};
 
@@ -17,7 +18,10 @@ pub struct NewInvitation {
     role: Role,
 }
 
-pub async fn store(Valid(form): Valid<NewInvitation>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(inviter): Authenticated<User>,
+    Valid(form): Valid<NewInvitation>,
+) -> laravel::Result<Redirect> {
     if User::query().filter(User::email.eq(&form.email)).exists().await? {
         invalid!(email => "Someone with this email address already has an account.");
     }
@@ -30,7 +34,7 @@ pub async fn store(Valid(form): Valid<NewInvitation>) -> laravel::Result<Redirec
 
     let token = laravel::str::random(48);
 
-    create!(Invitation {
+    let invitation = create!(Invitation {
         email: &form.email,
         role: form.role,
         token_hash: Invitation::hash(&token),
@@ -38,11 +42,10 @@ pub async fn store(Valid(form): Valid<NewInvitation>) -> laravel::Result<Redirec
     })
     .await?;
 
-    // The link exists only in this one response; afterwards only the token's hash is known...
-    inertia::flash(
-        "invitation",
-        json!({ "email": form.email, "url": route!(accepted_invitations::create, &token)? }),
-    )?;
+    let url = invitations::send(&invitation, &token, &inviter).await?;
+
+    // Besides the email, the link exists only in this one response; afterwards only the token's hash is known...
+    inertia::flash("invitation", json!({ "email": form.email, "url": url }))?;
 
     Ok(redirect!(users::index))
 }
