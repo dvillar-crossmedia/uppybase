@@ -3,7 +3,10 @@ use std::collections::HashMap;
 use laravel::db;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::time::ToSpan;
 use serde::{Deserialize, Serialize};
+
+const DAY: i64 = 24 * 60 * 60;
 
 /// One slice of a monitor's history, aligned to the clock so polling never shifts the bars.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -57,6 +60,58 @@ pub async fn history(
     .select_as::<BucketRow>()
     .await?;
 
+    Ok(into_history(monitor_ids, rows, oldest, count, bucket_seconds))
+}
+
+/// The last `days` UTC days for every given monitor. Finished days come from their rollups, which outlive
+/// pruned raw results; today is still filling up, so it is aggregated from raw results like `history` does.
+pub async fn daily_history(monitor_ids: &[Uuid], days: i64) -> laravel::Result<HashMap<Uuid, Vec<Bucket>>> {
+    let now = laravel::now();
+    let today = now.timestamp().as_second().div_euclid(DAY);
+    let oldest = today - days + 1;
+    let today_starts_at = Timestamp::from_second(today * DAY)?;
+    let today_date = now.date();
+    let first_day = today_date.checked_sub((days - 1).days())?;
+
+    if monitor_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let rows = db::query!(
+        "SELECT monitor_id,
+                (day - DATE '1970-01-01')::bigint AS bucket,
+                checks,
+                failures,
+                response_sum_ms::float8 / nullif(response_count, 0) AS avg_ms,
+                min_response_ms::bigint AS min_ms,
+                max_response_ms::bigint AS max_ms
+         FROM check_rollups
+         WHERE monitor_id IN ({...monitor_ids}) AND day >= {first_day} AND day < {today_date}
+         UNION ALL
+         SELECT monitor_id,
+                floor(extract(epoch from checked_at) / {DAY})::bigint AS bucket,
+                count(*) AS checks,
+                count(*) FILTER (WHERE NOT up) AS failures,
+                avg(response_time_ms)::float8 AS avg_ms,
+                min(response_time_ms)::bigint AS min_ms,
+                max(response_time_ms)::bigint AS max_ms
+         FROM check_results
+         WHERE checked_at >= {today_starts_at} AND monitor_id IN ({...monitor_ids})
+         GROUP BY 1, 2"
+    )
+    .select_as::<BucketRow>()
+    .await?;
+
+    Ok(into_history(monitor_ids, rows, oldest, days, DAY))
+}
+
+fn into_history(
+    monitor_ids: &[Uuid],
+    rows: Vec<BucketRow>,
+    oldest: i64,
+    count: i64,
+    bucket_seconds: i64,
+) -> HashMap<Uuid, Vec<Bucket>> {
     let mut history: HashMap<Uuid, Vec<Bucket>> = monitor_ids
         .iter()
         .map(|id| (*id, empty(oldest, count, bucket_seconds)))
@@ -77,7 +132,7 @@ pub async fn history(
         }
     }
 
-    Ok(history)
+    history
 }
 
 fn empty(oldest: i64, count: i64, bucket_seconds: i64) -> Vec<Bucket> {
