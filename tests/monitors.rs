@@ -108,7 +108,10 @@ async fn an_http_monitor_can_be_created(app: Application) -> laravel::Result<()>
     assert_eq!(monitor.name, "API");
     assert_eq!(monitor.retries, 2);
     assert_eq!(monitor.status, MonitorStatus::Pending);
-    assert_eq!(monitor.next_check_at, laravel::now().timestamp());
+    assert_eq!(
+        monitor.next_check_at.as_second(),
+        laravel::now().timestamp().as_second()
+    );
     assert_eq!(
         monitor.probe,
         Probe::Http {

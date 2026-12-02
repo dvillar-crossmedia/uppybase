@@ -6,6 +6,7 @@ use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::actions::engine;
 use crate::actions::maintenance;
 use crate::actions::monitors::{self as monitor_actions, MonitorSettings};
 use crate::actions::tags::TagChoice;
@@ -103,7 +104,10 @@ pub async fn index(Query(query): Query<IndexQuery>) -> laravel::Result<Page> {
         })
         .collect();
 
-    Ok(inertia::render("monitors/Index", props! { monitors, tags, tag }))
+    Ok(inertia::render(
+        "monitors/Index",
+        props! { engine => engine::health().await?, monitors, tags, tag },
+    ))
 }
 
 pub async fn show(mut monitor: Monitor, Query(query): Query<ShowQuery>) -> laravel::Result<Page> {

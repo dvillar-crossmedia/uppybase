@@ -266,6 +266,13 @@
             "disabled": "Disabled",
             "noChannels": "There are no notification channels yet.",
             "createChannel": "Add a channel"
+        },
+        "engine": {
+            "title": "Monitors are not being checked",
+            "scheduler": "The scheduler is not running. It decides when each monitor is due.",
+            "worker": "The queue worker is not running. It carries out the checks and sends alerts.",
+            "both": "The scheduler and the queue worker are not running.",
+            "hint": "Start them with {scheduler} and {worker}, or bring the scheduler and worker containers back up."
         }
     },
     "palette": {

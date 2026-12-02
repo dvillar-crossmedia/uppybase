@@ -16,7 +16,10 @@ async fn a_heartbeat_marks_a_push_monitor_up(app: Application) -> laravel::Resul
 
     let monitor = Monitor::find_or_fail(monitor.id).await?;
     assert_eq!(monitor.status, MonitorStatus::Up);
-    assert_eq!(monitor.next_check_at, laravel::now().plus(70.seconds()).timestamp());
+    assert_eq!(
+        monitor.next_check_at.as_second(),
+        laravel::now().plus(70.seconds()).timestamp().as_second()
+    );
     app.assert_database_has("check_results", json!({ "monitor_id": monitor.id, "up": true }))
         .await;
 

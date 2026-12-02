@@ -5,7 +5,7 @@ use laravel::str::Uuid;
 
 use crate::actions::probes::Outcome;
 use crate::actions::tags::{self, TagChoice};
-use crate::actions::{maintenance, rollups};
+use crate::actions::{engine, maintenance, rollups};
 use crate::events::MonitorStatusChanged;
 use crate::jobs::CheckMonitor;
 use crate::models::{CheckResult, Incident, Monitor, MonitorStatus, NotificationChannel, Probe};
@@ -145,6 +145,8 @@ async fn relate(
 }
 
 pub async fn dispatch_due() -> laravel::Result<()> {
+    engine::beat_scheduler().await?;
+
     let maintenance = maintenance::current().await?;
     maintenance::hold_due(&maintenance).await?;
 
@@ -300,9 +302,18 @@ async fn claim(monitor: &Monitor) -> laravel::Result<bool> {
     let claimed = update!(Monitor::query().filter(
         Monitor::id.eq(monitor.id) & Monitor::next_check_at.eq(monitor.next_check_at)
     ) {
-        next_check_at: laravel::now().plus(monitor.interval_seconds.seconds()),
+        next_check_at: next_deadline(monitor),
     })
     .await?;
 
     Ok(claimed == 1)
+}
+
+// Counting from the previous deadline keeps a monitor on its rhythm; counting from "now" would let every late tick push it back for good...
+fn next_deadline(monitor: &Monitor) -> laravel::time::Timestamp {
+    let now = laravel::now().timestamp();
+    let interval = monitor.interval_seconds.seconds();
+    let on_rhythm = monitor.next_check_at.plus(interval);
+
+    if on_rhythm > now { on_rhythm } else { now.plus(interval) }
 }

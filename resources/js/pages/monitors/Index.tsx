@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { Activity, Plus } from 'lucide-react';
+import { Activity, Plus, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { StatusDot, displayStatus, statusLabel, type DisplayStatus } from '@/components/status-dot';
@@ -19,12 +19,13 @@ interface Props {
     monitors: MonitorSummary[];
     tags: Tag[];
     tag: string | null;
+    engine: { scheduler: boolean; worker: boolean };
 }
 
 const columns = 'grid items-center gap-x-6 md:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_4.5rem_4.5rem_5.5rem]';
 
-export default function Index({ monitors, tags, tag }: Props) {
-    useLive(['monitors']);
+export default function Index({ monitors, tags, tag, engine }: Props) {
+    useLive(['monitors', 'engine']);
     const isAdmin = useIsAdmin();
 
     return (
@@ -40,6 +41,8 @@ export default function Index({ monitors, tags, tag }: Props) {
             </div>
 
             <TagFilter tags={tags} active={tag} />
+
+            {!(engine.scheduler && engine.worker) && <EngineWarning engine={engine} />}
 
             {monitors.length === 0 ? (
                 <EmptyState />
@@ -147,6 +150,26 @@ function EmptyState() {
             </span>
             <h2 className="font-medium">{t('monitors.empty.title')}</h2>
             <p className="max-w-sm text-sm text-muted-foreground">{t('monitors.empty.description')}</p>
+        </div>
+    );
+}
+
+function EngineWarning({ engine }: { engine: Props['engine'] }) {
+    const reason = !engine.scheduler && !engine.worker ? 'both' : !engine.scheduler ? 'scheduler' : 'worker';
+
+    return (
+        <div
+            role="alert"
+            className="mt-6 flex items-start gap-3 rounded-xl border border-status-degraded/40 bg-status-degraded/10 px-5 py-4"
+        >
+            <TriangleAlert className="mt-0.5 size-5 shrink-0 text-status-degraded" />
+            <div className="grid gap-1 text-sm">
+                <p className="font-medium">{t('monitors.engine.title')}</p>
+                <p className="text-muted-foreground">{t(`monitors.engine.${reason}`)}</p>
+                <p className="text-muted-foreground">
+                    {t('monitors.engine.hint', { scheduler: 'schedule:work', worker: 'queue:work' })}
+                </p>
+            </div>
         </div>
     );
 }

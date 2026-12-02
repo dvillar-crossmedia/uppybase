@@ -27,7 +27,6 @@ pub struct Monitor {
     pub consecutive_failures: i32,
     #[serde(skip)]
     pub push_token: Option<String>,
-    #[default]
     pub next_check_at: Timestamp,
     pub last_checked_at: Option<Timestamp>,
     pub status_changed_at: Option<Timestamp>,

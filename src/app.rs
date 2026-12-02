@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use laravel::{Application, inertia, model};
 use serde_json::json;
 
+use crate::actions::engine;
 use crate::config::mail::Smtp;
 use crate::config::proxies::Proxies;
 use crate::http::middleware::{HandleInertiaRequests, host_of, serve_custom_domains};
@@ -64,6 +65,13 @@ pub fn configure() -> ApplicationBuilder {
 
                 (status, Json(json!({ "message": message }))).into_response()
             });
+        })
+        .with_ticks(|ticks, _| {
+            ticks
+                .every(20.seconds(), engine::beat_worker)
+                .name("worker-heartbeat")
+                .immediately()
+                .when(|host| host.is_worker());
         })
         .with_services(|app| {
             app.mail().extend("smtp", async |app, _mailer| {

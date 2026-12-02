@@ -1,4 +1,5 @@
 pub mod alerts;
+pub mod engine;
 pub mod maintenance;
 pub mod monitors;
 pub mod notification_channels;
