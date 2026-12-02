@@ -13,6 +13,7 @@ name = "app"
 laravel-rust = { version = "0.1", features = ["database-postgres", "redis", "sqs"] }
 hex = "0.4"
 hickory-resolver = "0.26"
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "pool", "hostname", "tokio1-rustls", "ring", "webpki-roots"] }
 mimalloc = "0.1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
