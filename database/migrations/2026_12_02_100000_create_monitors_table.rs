@@ -2,9 +2,34 @@ use laravel::db::AnyTransaction;
 
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
+        .create("monitor_groups", |table| {
+            table.uuid("id").primary();
+            table.string("name").length(64).unique();
+        })
+        .await?;
+
+    tx.schema()
+        .create("monitor_environments", |table| {
+            table.uuid("id").primary();
+            table.string("name").length(32).unique();
+        })
+        .await?;
+
+    tx.schema()
         .create("monitors", |table| {
             table.uuid("id").primary();
             table.string("name");
+            // Deleting a group or an environment only clears it from its monitors...
+            table
+                .foreign_uuid("group_id")
+                .nullable()
+                .references("monitor_groups")
+                .null_on_delete();
+            table
+                .foreign_uuid("environment_id")
+                .nullable()
+                .references("monitor_environments")
+                .null_on_delete();
             table.text("probe");
             table.integer("interval_seconds").default(60);
             table.integer("timeout_seconds").default(10);

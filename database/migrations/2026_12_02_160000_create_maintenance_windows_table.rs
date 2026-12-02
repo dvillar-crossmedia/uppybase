@@ -9,6 +9,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.timestamp("starts_at");
             table.timestamp("ends_at");
             table.boolean("all_monitors").default(false);
+            table.jsonb("recurrence").nullable();
             table.timestamps();
 
             table.index(["ends_at", "starts_at"]);
