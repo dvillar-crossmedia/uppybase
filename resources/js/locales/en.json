@@ -45,6 +45,66 @@
             "submit": "Create account"
         }
     },
+    "security": {
+        "title": "Security",
+        "description": "Protect your account with a second step when you log in.",
+        "twoFactor": {
+            "title": "Two-factor authentication",
+            "on": "On",
+            "off": "Off",
+            "enabledDescription": "After your password, you enter a code from your authenticator app.",
+            "disabledDescription": "Ask for a code from an authenticator app, such as 1Password, Authy or Google Authenticator, after your password.",
+            "enable": "Turn on",
+            "disable": "Turn off",
+            "recoveryCodesLeft": "Recovery codes left: {count}",
+            "regenerate": "New recovery codes"
+        },
+        "setup": {
+            "title": "Set up two-factor authentication",
+            "description": "Scan the QR code with your authenticator app, then enter the 6-digit code it shows.",
+            "qrAlt": "QR code for your authenticator app",
+            "manual": "Can't scan it? Enter this key instead.",
+            "code": "Code",
+            "confirm": "Turn on",
+            "cancel": "Cancel"
+        },
+        "recovery": {
+            "title": "Save your recovery codes",
+            "description": "Each code logs you in once if you lose your device. Keep them somewhere safe; they will not be shown again.",
+            "copy": "Copy recovery codes",
+            "done": "I saved them"
+        },
+        "password": {
+            "label": "Password",
+            "disableTitle": "Turn off two-factor authentication?",
+            "disableDescription": "Enter your password to confirm. Logging in will only ask for your password.",
+            "disableSubmit": "Turn off",
+            "regenerateTitle": "Create new recovery codes?",
+            "regenerateDescription": "Enter your password to confirm. Your current recovery codes stop working.",
+            "regenerateSubmit": "Create codes",
+            "cancel": "Cancel"
+        },
+        "challenge": {
+            "title": "Two-factor authentication",
+            "description": "Enter the 6-digit code from your authenticator app.",
+            "recoveryDescription": "Enter one of your recovery codes. Each code works once.",
+            "code": "Code",
+            "recoveryCode": "Recovery code",
+            "useRecovery": "Use a recovery code",
+            "useApp": "Use your authenticator app",
+            "submit": "Continue",
+            "back": "Back to log in",
+            "expired": "That took too long. Please log in again."
+        },
+        "reset": {
+            "badge": "2FA",
+            "open": "Reset 2FA",
+            "title": "Reset two-factor authentication for {name}?",
+            "description": "They can log in with only their password until they turn it on again. Do this when they lost their device.",
+            "confirm": "Reset",
+            "cancel": "Cancel"
+        }
+    },
     "monitors": {
         "title": "Monitors",
         "empty": {
@@ -243,7 +303,10 @@
         "monitor_resumed": "{name} resumed",
         "maintenance_created": "{name} planned",
         "maintenance_updated": "{name} saved",
-        "maintenance_deleted": "{name} deleted"
+        "maintenance_deleted": "{name} deleted",
+        "two_factor_enabled": "Two-factor authentication is on",
+        "two_factor_disabled": "Two-factor authentication is off",
+        "two_factor_reset": "Two-factor authentication reset for {name}"
     },
     "notifications": {
         "title": "Notifications",
@@ -493,6 +556,7 @@
         "title": "Settings",
         "team": "Team",
         "apiKeys": "API keys",
+        "security": "Security",
         "done": "Done"
     }
 }

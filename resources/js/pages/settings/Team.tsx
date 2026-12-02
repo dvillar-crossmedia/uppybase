@@ -66,6 +66,11 @@ export default function Team({ users, invitations }: Props) {
                                         {t('users.you')}
                                     </span>
                                 )}
+                                {user.two_factor_confirmed_at && (
+                                    <span className="rounded-full border border-status-up/40 px-1.5 text-[11px] text-status-up">
+                                        {t('security.reset.badge')}
+                                    </span>
+                                )}
                             </div>
                             <div className="truncate font-mono text-xs text-muted-foreground">{user.email}</div>
                         </div>
@@ -78,6 +83,7 @@ export default function Team({ users, invitations }: Props) {
                                 router.put(`/settings/team/${user.id}`, { role }, { preserveScroll: true })
                             }
                         />
+                        {user.id !== current?.id && user.two_factor_confirmed_at && <ResetTwoFactor user={user} />}
                         {user.id !== current?.id && <RemoveUser user={user} />}
                     </li>
                 ))}
@@ -203,6 +209,32 @@ function InviteDialog() {
                 )}
             </DialogContent>
         </Dialog>
+    );
+}
+
+function ResetTwoFactor({ user }: { user: AuthUser }) {
+    return (
+        <AlertDialog>
+            <AlertDialogTrigger asChild>
+                <Button variant="outline" size="sm">
+                    {t('security.reset.open')}
+                </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>{t('security.reset.title', { name: user.name })}</AlertDialogTitle>
+                    <AlertDialogDescription>{t('security.reset.description')}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>{t('security.reset.cancel')}</AlertDialogCancel>
+                    <AlertDialogAction
+                        onClick={() => router.delete(`/settings/team/${user.id}/two-factor`, { preserveScroll: true })}
+                    >
+                        {t('security.reset.confirm')}
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     );
 }
 

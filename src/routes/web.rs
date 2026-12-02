@@ -3,8 +3,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     accepted_invitations, api_keys, command_palette, invitations, maintenance_windows, monitor_pauses, monitors,
-    notification_channel_tests, notification_channels, public_status_pages, sessions, settings, setup, status_pages,
-    users,
+    notification_channel_tests, notification_channels, public_status_pages, recovery_codes, security, sessions,
+    settings, setup, status_pages, two_factor, two_factor_challenges, two_factor_confirmations, user_two_factor, users,
 };
 use crate::http::middleware::require_admin;
 
@@ -12,6 +12,8 @@ pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", sessions::create);
         route.post("/login", sessions::store);
+        route.get("/two-factor-challenge", two_factor_challenges::create);
+        route.post("/two-factor-challenge", two_factor_challenges::store);
         route.get("/setup", setup::create);
         route.post("/setup", setup::store);
         route.get("/join/{token}", accepted_invitations::create);
@@ -26,6 +28,14 @@ pub fn routes(route: &mut Router) {
         route.get("/settings/api-keys", api_keys::index);
         route.post("/settings/api-keys", api_keys::store);
         route.delete("/settings/api-keys/{api_key}", api_keys::destroy);
+        route.get("/settings/security", security::show);
+        route.post("/settings/security/two-factor", two_factor::store);
+        route.delete("/settings/security/two-factor", two_factor::destroy);
+        route.post(
+            "/settings/security/two-factor/confirmation",
+            two_factor_confirmations::store,
+        );
+        route.post("/settings/security/recovery-codes", recovery_codes::store);
         route.get("/command-palette", command_palette::show);
         route.post("/logout", sessions::destroy);
 
@@ -76,6 +86,7 @@ fn admin_routes(route: &mut Router) {
     route.get("/settings/team", users::index);
     route.put("/settings/team/{user}", users::update);
     route.delete("/settings/team/{user}", users::destroy);
+    route.delete("/settings/team/{user}/two-factor", user_two_factor::destroy);
     route.post("/settings/invitations", invitations::store);
     route.delete("/settings/invitations/{invitation}", invitations::destroy);
 }
