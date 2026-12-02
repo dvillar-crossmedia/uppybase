@@ -1,16 +1,16 @@
 use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, civil};
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::actions::status_pages;
+use crate::actions::maintenance::{self as maintenance_actions, MaintenanceSettings, Schedule};
 use crate::http::handlers::status_pages::monitor_options;
 use crate::http::toast;
-use crate::models::{MaintenanceWindow, Monitor};
+use crate::models::{DayOfWeek, Frequency, FrequencyKind, MaintenanceWindow, Recurrence};
 
+/// A window as a person or API client describes it: a start and an end, or a recurrence.
 #[laravel::input]
 #[validate(authenticated)]
 pub struct MaintenanceWindowForm {
@@ -18,14 +18,36 @@ pub struct MaintenanceWindowForm {
     title: String,
     #[validate(max_length(2000))]
     description: Option<String>,
-    #[validate(required, label = "start time")]
-    starts_at: Timestamp,
-    #[validate(required, after(starts_at), label = "end time")]
-    ends_at: Timestamp,
+    #[validate(required_without(recurrence), label = "start time")]
+    starts_at: Option<Timestamp>,
+    #[validate(required_without(recurrence), after(starts_at), label = "end time")]
+    ends_at: Option<Timestamp>,
+    recurrence: Option<RecurrenceForm>,
     #[serde(default)]
     all_monitors: bool,
     #[serde(default)]
     monitor_ids: Vec<Uuid>,
+}
+
+#[laravel::input]
+pub struct RecurrenceForm {
+    frequency: FrequencyKind,
+    #[serde(default)]
+    #[validate(required_if(frequency, "weekly"), max_items(7), distinct)]
+    weekdays: Vec<DayOfWeek>,
+    #[validate(required_if(frequency, "monthly"), between(1, 31), label = "day of the month")]
+    day_of_month: Option<i8>,
+    #[validate(
+        required,
+        regex(r"\A([01][0-9]|2[0-3]):[0-5][0-9]\z").message("Enter the start time as HH:MM, such as 02:30."),
+        label = "start time"
+    )]
+    start_time: String,
+    #[validate(required, between(1, 1440), label = "duration")]
+    duration_minutes: i32,
+    #[validate(timezone)]
+    timezone: Option<String>,
+    until: Option<civil::Date>,
 }
 
 pub async fn index() -> laravel::Result<Page> {
@@ -50,6 +72,7 @@ pub async fn create() -> laravel::Result<Page> {
                 "description": "",
                 "starts_at": null,
                 "ends_at": null,
+                "recurrence": null,
                 "all_monitors": false,
                 "monitor_ids": [],
             }),
@@ -59,19 +82,7 @@ pub async fn create() -> laravel::Result<Page> {
 }
 
 pub async fn store(Valid(form): Valid<MaintenanceWindowForm>) -> laravel::Result<Redirect> {
-    let monitor_ids = form.covered_monitor_ids().await?;
-
-    let window = create!(MaintenanceWindow {
-        title: &form.title,
-        description: form.description.clone(),
-        starts_at: form.starts_at,
-        ends_at: form.ends_at,
-        all_monitors: form.all_monitors,
-    })
-    .await?;
-
-    window.monitors().sync(&monitor_ids).await?;
-    status_pages::forget_all().await?;
+    let window = maintenance_actions::create(form.settings()?).await?;
 
     toast::success("maintenance_created", &window.title)?;
 
@@ -96,6 +107,7 @@ pub async fn edit(maintenance_window: MaintenanceWindow) -> laravel::Result<Page
                 "description": maintenance_window.description,
                 "starts_at": maintenance_window.starts_at,
                 "ends_at": maintenance_window.ends_at,
+                "recurrence": maintenance_window.recurrence,
                 "all_monitors": maintenance_window.all_monitors,
                 "monitor_ids": monitor_ids,
             }),
@@ -105,64 +117,70 @@ pub async fn edit(maintenance_window: MaintenanceWindow) -> laravel::Result<Page
 }
 
 pub async fn update(
-    mut maintenance_window: MaintenanceWindow,
+    maintenance_window: MaintenanceWindow,
     Valid(form): Valid<MaintenanceWindowForm>,
 ) -> laravel::Result<Redirect> {
-    let monitor_ids = form.covered_monitor_ids().await?;
+    let window = maintenance_actions::update(maintenance_window, form.settings()?).await?;
 
-    update!(maintenance_window {
-        title: &form.title,
-        description: form.description.clone(),
-        starts_at: form.starts_at,
-        ends_at: form.ends_at,
-        all_monitors: form.all_monitors,
-    })
-    .await?;
-
-    maintenance_window.monitors().sync(&monitor_ids).await?;
-    status_pages::forget_all().await?;
-
-    toast::success("maintenance_updated", &maintenance_window.title)?;
+    toast::success("maintenance_updated", &window.title)?;
 
     Ok(redirect!(index))
 }
 
 pub async fn destroy(maintenance_window: MaintenanceWindow) -> laravel::Result<Redirect> {
     toast::success("maintenance_deleted", &maintenance_window.title)?;
-    maintenance_window.delete().await?;
-    status_pages::forget_all().await?;
+    maintenance_actions::delete(maintenance_window).await?;
 
     Ok(redirect!(index))
 }
 
 impl MaintenanceWindowForm {
-    // A window over all monitors keeps no list, so monitors added later are covered too...
-    async fn covered_monitor_ids(&self) -> laravel::Result<Vec<Uuid>> {
-        if self.all_monitors {
-            return Ok(Vec::new());
-        }
+    pub fn settings(self) -> laravel::Result<MaintenanceSettings> {
+        let schedule = match (self.recurrence, self.starts_at, self.ends_at) {
+            (Some(recurrence), _, _) => Schedule::Repeating(recurrence.recurrence()?),
+            (None, Some(starts_at), Some(ends_at)) => Schedule::Once { starts_at, ends_at },
+            (None, _, _) => invalid!(starts_at => "A window needs a start and an end time, or a recurrence."),
+        };
 
-        let ids: Vec<Uuid> = Monitor::find_many(self.monitor_ids.clone())
-            .await?
-            .iter()
-            .map(|monitor| monitor.id)
-            .collect();
+        Ok(MaintenanceSettings {
+            title: self.title,
+            description: self.description,
+            schedule,
+            all_monitors: self.all_monitors,
+            monitor_ids: self.monitor_ids,
+        })
+    }
+}
 
-        if ids.is_empty() {
-            invalid!(monitor_ids => "Choose at least one monitor, or cover all of them.");
-        }
+impl RecurrenceForm {
+    fn recurrence(self) -> laravel::Result<Recurrence> {
+        let frequency = match self.frequency {
+            FrequencyKind::Daily => Frequency::Daily,
+            FrequencyKind::Weekly => Frequency::Weekly {
+                weekdays: self.weekdays,
+            },
+            FrequencyKind::Monthly => Frequency::Monthly {
+                day_of_month: self.day_of_month.unwrap_or(1),
+            },
+        };
 
-        Ok(ids)
+        Ok(Recurrence {
+            frequency,
+            start_time: self.start_time.parse()?,
+            duration_minutes: self.duration_minutes,
+            timezone: self.timezone.unwrap_or_else(|| "UTC".into()),
+            until: self.until,
+        })
     }
 }
 
 fn summarize(window: &MaintenanceWindow) -> Value {
-    let state = if window.is_active() {
-        "active"
-    } else if window.is_past() {
-        "past"
-    } else {
-        "upcoming"
+    let now = laravel::now().timestamp();
+    let next = window.next_occurrence(now);
+    let state = match next {
+        Some(next) if next.starts_at <= now => "active",
+        Some(_) => "upcoming",
+        None => "past",
     };
     let monitors: Vec<&str> = window.monitors.iter().map(|monitor| monitor.name.as_str()).collect();
 
@@ -172,6 +190,8 @@ fn summarize(window: &MaintenanceWindow) -> Value {
         "description": window.description,
         "starts_at": window.starts_at,
         "ends_at": window.ends_at,
+        "recurrence": window.recurrence,
+        "next": next,
         "all_monitors": window.all_monitors,
         "monitors": monitors,
         "state": state,

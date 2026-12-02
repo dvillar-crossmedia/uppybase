@@ -8,7 +8,7 @@ import { UptimeBar } from '@/components/uptime-bar';
 import { useLive } from '@/hooks/use-live';
 import { formatDateTime, formatRelative, formatSpan, formatUptime } from '@/lib/format';
 import { t } from '@/lib/i18n';
-import { formatWindow } from '@/lib/maintenance';
+import { formatSchedule, formatWindow } from '@/lib/maintenance';
 import { cn } from '@/lib/utils';
 import type { OverallStatus, PublicStatus } from '@/types';
 import type { PublicMaintenance } from '@/types/maintenance';
@@ -171,6 +171,11 @@ function ScheduledMaintenance({ windows }: { windows: PublicMaintenance[] }) {
                                 {formatWindow(window.starts_at, window.ends_at)}
                             </time>
                         </div>
+                        {window.recurrence && (
+                            <p className="font-mono text-xs text-muted-foreground">
+                                {formatSchedule(window.recurrence)}
+                            </p>
+                        )}
                         {window.description && <p className="text-muted-foreground">{window.description}</p>}
                         <p className="text-xs text-subtle">
                             {t('maintenance.public.affects', { monitors: window.monitors.join(', ') })}

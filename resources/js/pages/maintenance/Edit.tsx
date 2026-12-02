@@ -18,10 +18,10 @@ import { AppLayout } from '@/layouts/app-layout';
 import { FormPage } from '@/layouts/form-page';
 import { t } from '@/lib/i18n';
 import type { MonitorOption } from '@/types';
-import type { MaintenanceWindowFormData } from '@/types/maintenance';
+import type { MaintenanceWindowData } from '@/types/maintenance';
 
 interface Props {
-    window: MaintenanceWindowFormData & { id: string };
+    window: MaintenanceWindowData & { id: string };
     monitors: MonitorOption[];
 }
 

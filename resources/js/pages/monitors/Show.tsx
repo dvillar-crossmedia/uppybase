@@ -14,7 +14,7 @@ import { useLive } from '@/hooks/use-live';
 import { AppLayout } from '@/layouts/app-layout';
 import { formatCount, formatDateTime, formatDuration, formatRelative, formatUptime } from '@/lib/format';
 import { t } from '@/lib/i18n';
-import { formatMoment } from '@/lib/maintenance';
+import { formatMoment, formatSchedule } from '@/lib/maintenance';
 import { cn } from '@/lib/utils';
 import type { CheckResult, MonitorSummary, Range } from '@/types';
 import type { MonitorMaintenance } from '@/types/maintenance';
@@ -207,6 +207,9 @@ function PlannedMaintenance({ windows }: { windows: MonitorMaintenance[] }) {
                             ? t('maintenance.monitor.active', { time: formatMoment(window.ends_at) })
                             : t('maintenance.monitor.upcoming', { time: formatMoment(window.starts_at) })}
                     </span>
+                    {window.recurrence && (
+                        <span className="font-mono text-xs text-subtle">{formatSchedule(window.recurrence)}</span>
+                    )}
                 </div>
             ))}
         </section>

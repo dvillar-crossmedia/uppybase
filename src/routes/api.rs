@@ -5,8 +5,8 @@ use serde_json::json;
 
 use crate::http::guards::ApiKeys;
 use crate::http::handlers::api::{
-    check_results, incidents, monitor_incidents, monitor_pauses, monitor_uptime, monitors, notification_channel_tests,
-    notification_channels, openapi, status_pages,
+    check_results, incidents, maintenance_windows, monitor_incidents, monitor_pauses, monitor_uptime, monitors,
+    notification_channel_tests, notification_channels, openapi, status_pages,
 };
 use crate::http::handlers::heartbeats;
 use crate::http::middleware::require_admin;
@@ -36,6 +36,8 @@ pub fn routes(route: &mut Router) {
                 "/notification-channels/{notification_channel}",
                 notification_channels::show,
             );
+            route.get("/maintenance-windows", maintenance_windows::index);
+            route.get("/maintenance-windows/{maintenance_window}", maintenance_windows::show);
 
             // A key acts as the person who made it, so a viewer's key can read but not change...
             route.middleware(require_admin).group(|route| {
@@ -59,6 +61,12 @@ pub fn routes(route: &mut Router) {
                 route.post(
                     "/notification-channels/{notification_channel}/test",
                     notification_channel_tests::store,
+                );
+                route.post("/maintenance-windows", maintenance_windows::store);
+                route.put("/maintenance-windows/{maintenance_window}", maintenance_windows::update);
+                route.delete(
+                    "/maintenance-windows/{maintenance_window}",
+                    maintenance_windows::destroy,
                 );
             });
         });

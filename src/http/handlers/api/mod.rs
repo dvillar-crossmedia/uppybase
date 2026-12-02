@@ -1,5 +1,6 @@
 pub mod check_results;
 pub mod incidents;
+pub mod maintenance_windows;
 pub mod monitor_incidents;
 pub mod monitor_pauses;
 pub mod monitor_uptime;

@@ -3,8 +3,8 @@
     "info": {
         "title": "uppybase API",
         "version": "1",
-        "summary": "Script everything an admin can set up in uppybase: monitors, status pages, notification channels, and read back results, incidents and uptime.",
-        "description": "## Authentication\n\nCreate a key under **Settings → API keys** and send it as a bearer token: `Authorization: Bearer uppy_…`. A key acts as the person who created it. Keys of admins may read and change everything; keys of viewers may only read, and get `403` on every write.\n\n## Requests and responses\n\nSend and receive JSON. Ids are UUIDs (version 7) and times are RFC 3339 timestamps in UTC. `PUT` replaces the fields a resource's form has: a required field must be sent again, and an optional field you leave out is cleared unless its description says it is kept.\n\n## Errors\n\nEvery error is JSON with a `message`: `400` for a body that is not JSON, `401` for a missing or unknown key, `403` when a viewer's key tries to change something, `404` for an unknown id or path, `405` for a method a path does not support, `422` with an `errors` object holding each invalid field's messages, and `429` when the rate limit is exhausted.\n\n## Rate limit\n\nEach person may make 120 requests per minute across all of their keys. Every response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`; a `429` also carries `Retry-After` in seconds. The limit refills steadily rather than all at once.\n\n## Pagination\n\nLists that grow without bound (check results and incidents) are paginated with opaque cursors, newest first. A page holds `data` and the links to its neighbours: follow `next_page_url` until it is `null`. `per_page` sets the page size (1–200, 50 by default). New rows arriving while you page never shift or repeat rows. Lists that stay small (monitors, status pages, notification channels) are plain arrays.\n\n## Query parameters\n\nAn invalid `per_page`, `open` or `range` falls back to its default instead of failing the request, so check the page's `per_page` if it matters. `since` is the exception: it is rejected with `422`, because silently ignoring it would return far more than asked for.",
+        "summary": "Script everything an admin can set up in uppybase: monitors, status pages, notification channels, maintenance windows, and read back results, incidents and uptime.",
+        "description": "## Authentication\n\nCreate a key under **Settings → API keys** and send it as a bearer token: `Authorization: Bearer uppy_…`. A key acts as the person who created it. Keys of admins may read and change everything; keys of viewers may only read, and get `403` on every write.\n\n## Requests and responses\n\nSend and receive JSON. Ids are UUIDs (version 7) and times are RFC 3339 timestamps in UTC. `PUT` replaces the fields a resource's form has: a required field must be sent again, and an optional field you leave out is cleared unless its description says it is kept.\n\n## Errors\n\nEvery error is JSON with a `message`: `400` for a body that is not JSON, `401` for a missing or unknown key, `403` when a viewer's key tries to change something, `404` for an unknown id or path, `405` for a method a path does not support, `422` with an `errors` object holding each invalid field's messages, and `429` when the rate limit is exhausted.\n\n## Rate limit\n\nEach person may make 120 requests per minute across all of their keys. Every response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`; a `429` also carries `Retry-After` in seconds. The limit refills steadily rather than all at once.\n\n## Pagination\n\nLists that grow without bound (check results and incidents) are paginated with opaque cursors, newest first. A page holds `data` and the links to its neighbours: follow `next_page_url` until it is `null`. `per_page` sets the page size (1–200, 50 by default). New rows arriving while you page never shift or repeat rows. Lists that stay small (monitors, status pages, notification channels, maintenance windows) are plain arrays.\n\n## Query parameters\n\nAn invalid `per_page`, `open` or `range` falls back to its default instead of failing the request, so check the page's `per_page` if it matters. `since` is the exception: it is rejected with `422`, because silently ignoring it would return far more than asked for.",
         "license": {
             "name": "MIT",
             "identifier": "MIT"
@@ -45,6 +45,10 @@
         {
             "name": "Notification channels",
             "description": "Where alerts go. Webhook URLs and bot tokens are secrets: they are stored encrypted, accepted on write and never returned."
+        },
+        {
+            "name": "Maintenance windows",
+            "description": "Planned work. While a window is in progress its monitors are not checked, raise no incidents or alerts, and show as under maintenance. A window happens once, or repeats daily, weekly or monthly."
         },
         {
             "name": "Push",
@@ -864,6 +868,166 @@
                 }
             }
         },
+        "/api/v1/maintenance-windows": {
+            "get": {
+                "tags": ["Maintenance windows"],
+                "operationId": "listMaintenanceWindows",
+                "summary": "List maintenance windows",
+                "description": "Every window, past ones included, ordered by `starts_at`, latest first.",
+                "responses": {
+                    "200": {
+                        "description": "The maintenance windows.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/MaintenanceWindow"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            },
+            "post": {
+                "tags": ["Maintenance windows"],
+                "operationId": "createMaintenanceWindow",
+                "summary": "Create a maintenance window",
+                "description": "Admins only.",
+                "requestBody": {
+                    "$ref": "#/components/requestBodies/MaintenanceWindowInput"
+                },
+                "responses": {
+                    "201": {
+                        "description": "The new maintenance window.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MaintenanceWindow"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            }
+        },
+        "/api/v1/maintenance-windows/{maintenance_window}": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/MaintenanceWindow"
+                }
+            ],
+            "get": {
+                "tags": ["Maintenance windows"],
+                "operationId": "getMaintenanceWindow",
+                "summary": "Get a maintenance window",
+                "responses": {
+                    "200": {
+                        "description": "The maintenance window.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MaintenanceWindow"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            },
+            "put": {
+                "tags": ["Maintenance windows"],
+                "operationId": "updateMaintenanceWindow",
+                "summary": "Update a maintenance window",
+                "description": "Admins only. Replaces the whole window: send `recurrence` again to keep it repeating, and `monitor_ids` again unless it covers all monitors. A repeating window starts over from its first occurrence after now, so an occurrence in progress stays in progress.",
+                "requestBody": {
+                    "$ref": "#/components/requestBodies/MaintenanceWindowInput"
+                },
+                "responses": {
+                    "200": {
+                        "description": "The updated maintenance window.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MaintenanceWindow"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            },
+            "delete": {
+                "tags": ["Maintenance windows"],
+                "operationId": "deleteMaintenanceWindow",
+                "summary": "Delete a maintenance window",
+                "description": "Admins only. If it is in progress, its monitors are checked again right away. The monitors are kept.",
+                "responses": {
+                    "204": {
+                        "description": "The maintenance window is gone."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            }
+        },
         "/api/v1/openapi.json": {
             "get": {
                 "tags": ["Meta"],
@@ -1004,6 +1168,15 @@
                     "format": "date-time"
                 },
                 "example": "2026-01-31T09:00:00Z"
+            },
+            "MaintenanceWindow": {
+                "name": "maintenance_window",
+                "in": "path",
+                "required": true,
+                "description": "The maintenance window's id.",
+                "schema": {
+                    "$ref": "#/components/schemas/Id"
+                }
             }
         },
         "headers": {
@@ -1209,6 +1382,55 @@
                                     "kind": "webhook",
                                     "url": "https://hooks.example.com/uppybase",
                                     "enabled": false
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "MaintenanceWindowInput": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/MaintenanceWindowInput"
+                        },
+                        "examples": {
+                            "once": {
+                                "summary": "One-off work on every monitor",
+                                "value": {
+                                    "title": "Database upgrade",
+                                    "description": "Read-only for a few minutes.",
+                                    "starts_at": "2030-01-31T22:00:00Z",
+                                    "ends_at": "2030-01-31T23:30:00Z",
+                                    "all_monitors": true
+                                }
+                            },
+                            "weekly": {
+                                "summary": "Every Tuesday and Thursday night",
+                                "value": {
+                                    "title": "Patch night",
+                                    "recurrence": {
+                                        "frequency": "weekly",
+                                        "weekdays": ["tuesday", "thursday"],
+                                        "start_time": "02:00",
+                                        "duration_minutes": 60,
+                                        "timezone": "Europe/Amsterdam"
+                                    },
+                                    "all_monitors": true
+                                }
+                            },
+                            "monthly": {
+                                "summary": "The last day of every month",
+                                "value": {
+                                    "title": "Month-end backups",
+                                    "recurrence": {
+                                        "frequency": "monthly",
+                                        "day_of_month": 31,
+                                        "start_time": "23:00",
+                                        "duration_minutes": 120
+                                    },
+                                    "all_monitors": true
                                 }
                             }
                         }
@@ -2169,6 +2391,344 @@
                     "chat_id": {
                         "type": ["string", "null"],
                         "maxLength": 255
+                    }
+                }
+            },
+            "MaintenanceWindow": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "title",
+                    "description",
+                    "starts_at",
+                    "ends_at",
+                    "recurrence",
+                    "active",
+                    "next_occurrence",
+                    "all_monitors",
+                    "monitor_ids",
+                    "created_at",
+                    "updated_at"
+                ],
+                "properties": {
+                    "id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": ["string", "null"],
+                        "description": "Shown to visitors of every status page that lists a covered monitor."
+                    },
+                    "starts_at": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Timestamp"
+                            }
+                        ],
+                        "description": "When the window starts, or a repeating window's first occurrence."
+                    },
+                    "ends_at": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Timestamp"
+                            }
+                        ],
+                        "description": "When the window ends, or a repeating window's first occurrence."
+                    },
+                    "recurrence": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/Recurrence"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "How the window repeats after its first occurrence; `null` for one-off work."
+                    },
+                    "active": {
+                        "type": "boolean",
+                        "description": "Whether an occurrence is in progress right now."
+                    },
+                    "next_occurrence": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/Occurrence"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "The occurrence in progress, or else the next one; `null` once the window is over for good."
+                    },
+                    "all_monitors": {
+                        "type": "boolean",
+                        "description": "Covers every monitor, including ones added later. `monitor_ids` is empty then."
+                    },
+                    "monitor_ids": {
+                        "type": "array",
+                        "description": "The covered monitors, ordered by name.",
+                        "items": {
+                            "$ref": "#/components/schemas/Id"
+                        }
+                    },
+                    "created_at": {
+                        "$ref": "#/components/schemas/Timestamp"
+                    },
+                    "updated_at": {
+                        "$ref": "#/components/schemas/Timestamp"
+                    }
+                },
+                "example": {
+                    "id": "0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c4f",
+                    "title": "Patch night",
+                    "description": "Servers restart one at a time.",
+                    "starts_at": "2027-01-07T01:00:00Z",
+                    "ends_at": "2027-01-07T02:00:00Z",
+                    "recurrence": {
+                        "frequency": "weekly",
+                        "weekdays": ["tuesday", "thursday"],
+                        "start_time": "02:00",
+                        "duration_minutes": 60,
+                        "timezone": "Europe/Amsterdam",
+                        "until": "2027-06-30"
+                    },
+                    "active": false,
+                    "next_occurrence": {
+                        "starts_at": "2027-01-12T01:00:00Z",
+                        "ends_at": "2027-01-12T02:00:00Z"
+                    },
+                    "all_monitors": false,
+                    "monitor_ids": ["0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c4d"],
+                    "created_at": "2027-01-06T10:00:00.000000Z",
+                    "updated_at": "2027-01-06T10:00:00.000000Z"
+                }
+            },
+            "Occurrence": {
+                "type": "object",
+                "description": "One stretch of time during which a window is in effect.",
+                "required": ["starts_at", "ends_at"],
+                "properties": {
+                    "starts_at": {
+                        "$ref": "#/components/schemas/Timestamp"
+                    },
+                    "ends_at": {
+                        "$ref": "#/components/schemas/Timestamp"
+                    }
+                }
+            },
+            "Recurrence": {
+                "description": "How a window repeats. Each occurrence starts at `start_time` on the wall clock of `timezone`, so it keeps its local time across daylight saving changes, and lasts `duration_minutes`. A start time the clocks skip moves forward with them; one they repeat happens at its first instance. `frequency` picks the pattern and the fields that go with it.",
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/DailyRecurrence"
+                    },
+                    {
+                        "$ref": "#/components/schemas/WeeklyRecurrence"
+                    },
+                    {
+                        "$ref": "#/components/schemas/MonthlyRecurrence"
+                    }
+                ],
+                "discriminator": {
+                    "propertyName": "frequency",
+                    "mapping": {
+                        "daily": "#/components/schemas/DailyRecurrence",
+                        "weekly": "#/components/schemas/WeeklyRecurrence",
+                        "monthly": "#/components/schemas/MonthlyRecurrence"
+                    }
+                }
+            },
+            "RecurrenceTiming": {
+                "type": "object",
+                "required": ["start_time", "duration_minutes", "timezone", "until"],
+                "properties": {
+                    "start_time": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "The local time of day each occurrence starts, as `HH:MM`.",
+                        "example": "02:00"
+                    },
+                    "duration_minutes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440,
+                        "description": "How long each occurrence lasts. An occurrence may run past midnight."
+                    },
+                    "timezone": {
+                        "type": "string",
+                        "description": "The IANA time zone `start_time` and `until` are read in.",
+                        "example": "Europe/Amsterdam"
+                    },
+                    "until": {
+                        "type": ["string", "null"],
+                        "format": "date",
+                        "description": "The last local date an occurrence may start on; `null` repeats forever."
+                    }
+                }
+            },
+            "DailyRecurrence": {
+                "description": "Every day.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/RecurrenceTiming"
+                    },
+                    {
+                        "type": "object",
+                        "required": ["frequency"],
+                        "properties": {
+                            "frequency": {
+                                "const": "daily"
+                            }
+                        }
+                    }
+                ]
+            },
+            "WeeklyRecurrence": {
+                "description": "On the chosen days of the week.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/RecurrenceTiming"
+                    },
+                    {
+                        "type": "object",
+                        "required": ["frequency", "weekdays"],
+                        "properties": {
+                            "frequency": {
+                                "const": "weekly"
+                            },
+                            "weekdays": {
+                                "type": "array",
+                                "minItems": 1,
+                                "maxItems": 7,
+                                "uniqueItems": true,
+                                "items": {
+                                    "$ref": "#/components/schemas/DayOfWeek"
+                                }
+                            }
+                        }
+                    }
+                ]
+            },
+            "MonthlyRecurrence": {
+                "description": "On a day of the month. In months without that day, such as the 31st in April, it falls on the month's last day.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/RecurrenceTiming"
+                    },
+                    {
+                        "type": "object",
+                        "required": ["frequency", "day_of_month"],
+                        "properties": {
+                            "frequency": {
+                                "const": "monthly"
+                            },
+                            "day_of_month": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 31
+                            }
+                        }
+                    }
+                ]
+            },
+            "DayOfWeek": {
+                "type": "string",
+                "enum": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+            },
+            "MaintenanceWindowInput": {
+                "type": "object",
+                "description": "A window that happens once, with `starts_at` and `ends_at`, or repeats, with `recurrence`.",
+                "required": ["title"],
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": ["string", "null"],
+                        "maxLength": 2000,
+                        "description": "Public: visitors of every status page that lists a covered monitor can read it."
+                    },
+                    "starts_at": {
+                        "type": ["string", "null"],
+                        "format": "date-time",
+                        "description": "Required without `recurrence`, and ignored with it."
+                    },
+                    "ends_at": {
+                        "type": ["string", "null"],
+                        "format": "date-time",
+                        "description": "After `starts_at`. Required without `recurrence`, and ignored with it."
+                    },
+                    "recurrence": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/RecurrenceInput"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Makes the window repeat. Its first occurrence is the first one that has not ended yet."
+                    },
+                    "all_monitors": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Cover every monitor, including ones added later."
+                    },
+                    "monitor_ids": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Id"
+                        },
+                        "description": "The covered monitors, replacing the current ones; required unless `all_monitors` is true. Ids of monitors that do not exist are ignored, but at least one must exist."
+                    }
+                }
+            },
+            "RecurrenceInput": {
+                "type": "object",
+                "required": ["frequency", "start_time", "duration_minutes"],
+                "properties": {
+                    "frequency": {
+                        "type": "string",
+                        "enum": ["daily", "weekly", "monthly"]
+                    },
+                    "weekdays": {
+                        "type": "array",
+                        "maxItems": 7,
+                        "uniqueItems": true,
+                        "items": {
+                            "$ref": "#/components/schemas/DayOfWeek"
+                        },
+                        "description": "Required, and only used, when `frequency` is `weekly`."
+                    },
+                    "day_of_month": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "maximum": 31,
+                        "description": "Required, and only used, when `frequency` is `monthly`."
+                    },
+                    "start_time": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "The local time of day each occurrence starts, as `HH:MM`."
+                    },
+                    "duration_minutes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440
+                    },
+                    "timezone": {
+                        "type": ["string", "null"],
+                        "description": "An IANA time zone name; `UTC` when left out."
+                    },
+                    "until": {
+                        "type": ["string", "null"],
+                        "format": "date",
+                        "description": "The last local date an occurrence may start on. Must leave at least one occurrence."
                     }
                 }
             }

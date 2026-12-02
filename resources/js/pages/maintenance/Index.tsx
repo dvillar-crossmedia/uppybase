@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { AppLayout } from '@/layouts/app-layout';
 import { t } from '@/lib/i18n';
-import { formatWindow } from '@/lib/maintenance';
+import { formatSchedule, formatWindow } from '@/lib/maintenance';
 import { cn } from '@/lib/utils';
 import type { MaintenanceState, MaintenanceWindowSummary } from '@/types/maintenance';
 
@@ -45,7 +45,12 @@ export default function Index({ windows }: { windows: MaintenanceWindowSummary[]
                 states.map((state) => {
                     const group = windows.filter((window) => window.state === state);
                     // Upcoming work reads soonest first; the server sends everything latest first.
-                    const ordered = state === 'upcoming' ? [...group].reverse() : group;
+                    const ordered =
+                        state === 'upcoming'
+                            ? [...group].sort((a, b) =>
+                                  (a.next?.starts_at ?? '').localeCompare(b.next?.starts_at ?? ''),
+                              )
+                            : group;
 
                     return (
                         group.length > 0 && (
@@ -82,9 +87,24 @@ function WindowRow({ window, isAdmin }: { window: MaintenanceWindowSummary; isAd
                 <span className={cn('font-medium', window.state === 'past' && 'text-muted-foreground')}>
                     {window.title}
                 </span>
-                <time dateTime={window.starts_at} className="font-mono text-xs text-muted-foreground">
-                    {formatWindow(window.starts_at, window.ends_at)}
-                </time>
+                {window.recurrence ? (
+                    <>
+                        <span className="font-mono text-xs text-muted-foreground">
+                            {formatSchedule(window.recurrence)}
+                        </span>
+                        {window.next && (
+                            <time dateTime={window.next.starts_at} className="text-xs text-muted-foreground">
+                                {t(window.state === 'active' ? 'maintenance.now' : 'maintenance.next', {
+                                    time: formatWindow(window.next.starts_at, window.next.ends_at),
+                                })}
+                            </time>
+                        )}
+                    </>
+                ) : (
+                    <time dateTime={window.starts_at} className="font-mono text-xs text-muted-foreground">
+                        {formatWindow(window.starts_at, window.ends_at)}
+                    </time>
+                )}
                 <span className="text-xs text-subtle">
                     {window.all_monitors ? t('maintenance.allMonitors') : window.monitors.join(', ')}
                 </span>
