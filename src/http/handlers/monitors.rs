@@ -1,5 +1,4 @@
 use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -7,6 +6,7 @@ use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::actions::monitors::{self as monitor_actions, MonitorSettings};
 use crate::actions::uptime::{self, Bucket};
 use crate::http::handlers::heartbeats;
 use crate::http::toast;
@@ -156,20 +156,7 @@ pub async fn create() -> Page {
 }
 
 pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
-    let probe = form.probe()?;
-    let push_token = (probe == Probe::Push).then(|| laravel::str::random(32));
-    let next_check_at = form.first_deadline(&probe);
-
-    let monitor = create!(Monitor {
-        name: &form.name,
-        probe,
-        interval_seconds: form.interval_seconds,
-        timeout_seconds: form.timeout_seconds,
-        retries: form.retries,
-        push_token,
-        next_check_at,
-    })
-    .await?;
+    let monitor = monitor_actions::create(form.settings()?).await?;
 
     toast::success("monitor_created", &monitor.name)?;
 
@@ -197,24 +184,8 @@ pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
     ))
 }
 
-pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
-    let probe = form.probe()?;
-    let push_token = match (&probe, monitor.push_token.take()) {
-        (Probe::Push, None) => Some(laravel::str::random(32)),
-        (_, existing) => existing,
-    };
-    let next_check_at = form.first_deadline(&probe);
-
-    update!(monitor {
-        name: &form.name,
-        probe,
-        interval_seconds: form.interval_seconds,
-        timeout_seconds: form.timeout_seconds,
-        retries: form.retries,
-        push_token,
-        next_check_at,
-    })
-    .await?;
+pub async fn update(monitor: Monitor, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
+    let monitor = monitor_actions::update(monitor, form.settings()?).await?;
 
     toast::success("monitor_updated", &monitor.name)?;
 
@@ -294,16 +265,14 @@ impl MonitorForm {
         }
     }
 
-    // A push monitor gets one full interval plus its grace period before silence counts as down...
-    fn first_deadline(&self, probe: &Probe) -> Timestamp {
-        let now = laravel::now();
-
-        match probe {
-            Probe::Push => now
-                .plus((self.interval_seconds + self.timeout_seconds).seconds())
-                .timestamp(),
-            _ => now.timestamp(),
-        }
+    fn settings(&self) -> laravel::Result<MonitorSettings> {
+        Ok(MonitorSettings {
+            name: self.name.clone(),
+            probe: self.probe()?,
+            interval_seconds: self.interval_seconds,
+            timeout_seconds: self.timeout_seconds,
+            retries: self.retries,
+        })
     }
 }
 

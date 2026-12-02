@@ -15,3 +15,6 @@
 # Local environment
 .env
 /.cargo/config.local.toml
+
+# Working copies that coding agents create next to the project.
+/.claude/worktrees/

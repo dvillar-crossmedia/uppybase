@@ -4,7 +4,8 @@
         "account": "Account",
         "logout": "Log out",
         "notifications": "Notifications",
-        "statusPages": "Status pages"
+        "statusPages": "Status pages",
+        "apiKeys": "API keys"
     },
     "theme": {
         "label": "Theme",
@@ -192,7 +193,8 @@
         "dismiss": "Dismiss",
         "status_page_created": "{name} created",
         "status_page_updated": "{name} saved",
-        "status_page_deleted": "{name} deleted"
+        "status_page_deleted": "{name} deleted",
+        "api_key_deleted": "{name} deleted"
     },
     "notifications": {
         "title": "Notifications",
@@ -321,5 +323,25 @@
         "lasted": "Lasted {duration}",
         "empty": "No services are listed on this page yet.",
         "poweredBy": "Powered by"
+    },
+    "apiKeys": {
+        "title": "API keys",
+        "description": "Keys let scripts and tools use the REST API as you. Send one as a bearer token.",
+        "name": "Name",
+        "namePlaceholder": "Terraform",
+        "create": "Create key",
+        "created": "Copy the key for {name} now. It will not be shown again.",
+        "copy": "Copy",
+        "copied": "Copied",
+        "empty": "You have no API keys yet.",
+        "lastUsed": "Last used {time}",
+        "neverUsed": "Never used",
+        "createdAt": "Created {time}",
+        "delete": "Delete",
+        "confirmTitle": "Delete {name}?",
+        "confirmDescription": "Anything using this key stops working immediately. This cannot be undone.",
+        "confirm": "Delete",
+        "cancel": "Cancel",
+        "example": "Example"
     }
 }

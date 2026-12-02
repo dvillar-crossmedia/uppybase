@@ -1,3 +1,5 @@
+pub mod api;
+pub mod api_keys;
 pub mod command_palette;
 pub mod heartbeats;
 pub mod monitor_pauses;

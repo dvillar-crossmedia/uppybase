@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { LogOut } from 'lucide-react';
+import { KeyRound, LogOut } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { CommandPalette } from '@/components/command-palette';
@@ -92,6 +92,9 @@ function AccountMenu() {
                     <span className="font-mono text-xs font-normal text-muted-foreground">{user.email}</span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => router.visit('/api-keys')}>
+                    <KeyRound /> {t('nav.apiKeys')}
+                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => router.post('/logout')}>
                     <LogOut /> {t('nav.logout')}
                 </DropdownMenuItem>

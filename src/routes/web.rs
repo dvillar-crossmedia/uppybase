@@ -2,8 +2,8 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    command_palette, monitor_pauses, monitors, notification_channel_tests, notification_channels, public_status_pages,
-    sessions, setup, status_pages,
+    api_keys, command_palette, monitor_pauses, monitors, notification_channel_tests, notification_channels,
+    public_status_pages, sessions, setup, status_pages,
 };
 
 pub fn routes(route: &mut Router) {
@@ -43,6 +43,9 @@ pub fn routes(route: &mut Router) {
         route.get("/status-pages/{status_page}/edit", status_pages::edit);
         route.put("/status-pages/{status_page}", status_pages::update);
         route.delete("/status-pages/{status_page}", status_pages::destroy);
+        route.get("/api-keys", api_keys::index);
+        route.post("/api-keys", api_keys::store);
+        route.delete("/api-keys/{api_key}", api_keys::destroy);
         route.get("/command-palette", command_palette::show);
         route.post("/logout", sessions::destroy);
     });

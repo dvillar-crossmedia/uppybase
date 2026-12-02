@@ -1,0 +1,173 @@
+use app::models::{ApiKey, CheckResult, Monitor, MonitorStatus, Probe, User};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+async fn token_for(user: &User) -> laravel::Result<String> {
+    let token = ApiKey::generate_token();
+
+    create!(ApiKey {
+        user,
+        name: "CI",
+        token_hash: ApiKey::hash(&token),
+        token_prefix: ApiKey::prefix(&token),
+    })
+    .await?;
+
+    Ok(token)
+}
+
+#[laravel::test]
+async fn requests_without_a_valid_key_are_rejected(app: Application) -> laravel::Result<()> {
+    Monitor::factory().create().await?;
+
+    app.get("/api/v1/monitors").await.assert_unauthorized();
+    app.get("/api/v1/monitors")
+        .token("uppy_not-a-real-key")
+        .await
+        .assert_unauthorized();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_key_lists_monitors_and_records_its_use(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token_for(&user).await?;
+    create!(Monitor::factory() { name: "API", status: MonitorStatus::Up }).await?;
+    Monitor::factory().push().create().await?;
+
+    app.get("/api/v1/monitors")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_count(2)
+        .assert_json_path("0.name", "API")
+        .assert_json_path("0.status", "up")
+        .assert_json_path("0.probe.type", "http")
+        .assert_json_path("0.probe.url", "https://example.com/health")
+        .assert_json_path("0.push_url", json!(null))
+        .assert_json_missing_path("0.push_token")
+        .assert_json_path_where("1.push_url", |url: String| url.contains("/api/push/"));
+
+    assert!(ApiKey::query().first_or_fail().await?.last_used_at.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_monitor_can_be_created_read_updated_and_deleted(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token_for(&user).await?;
+
+    let created = app
+        .post("/api/v1/monitors")
+        .token(&token)
+        .json(json!({
+            "name": "Database",
+            "probe": { "type": "tcp", "host": "db.internal", "port": 5432 },
+            "interval_seconds": 30,
+        }))
+        .await;
+
+    created
+        .assert_created()
+        .assert_json_path("name", "Database")
+        .assert_json_path("interval_seconds", 30)
+        .assert_json_path("timeout_seconds", 10)
+        .assert_json_path("status", "pending");
+
+    let monitor = Monitor::query().first_or_fail().await?;
+    assert_eq!(
+        monitor.probe,
+        Probe::Tcp {
+            host: "db.internal".into(),
+            port: 5432
+        }
+    );
+    let url = format!("/api/v1/monitors/{}", monitor.id);
+
+    app.get(&url)
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("id", monitor.id.to_string());
+
+    app.put(&url)
+        .token(&token)
+        .json(json!({ "name": "Primary database", "probe": { "type": "ping", "host": "db.internal" } }))
+        .await
+        .assert_ok()
+        .assert_json_path("name", "Primary database")
+        .assert_json_path("probe.type", "ping")
+        .assert_json_path("interval_seconds", 60);
+
+    app.post(format!("{url}/pause"))
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("paused", true);
+    app.delete(format!("{url}/pause"))
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("paused", false);
+
+    app.delete(&url).token(&token).await.assert_no_content();
+    app.assert_database_count("monitors", 0).await;
+    app.get(&url).token(&token).await.assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn unusable_monitors_are_rejected(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token_for(&user).await?;
+    let cases = [
+        json!({ "name": "", "probe": { "type": "ping", "host": "a" } }),
+        json!({ "name": "A" }),
+        json!({ "name": "A", "probe": { "type": "carrier-pigeon" } }),
+        json!({ "name": "A", "probe": { "type": "tcp", "host": "db.internal" } }),
+        json!({ "name": "A", "probe": { "type": "http", "url": "ftp://example.com" } }),
+        json!({ "name": "A", "probe": { "type": "ping", "host": "a" }, "interval_seconds": 5 }),
+        json!({ "name": "A", "probe": { "type": "ping", "host": "a" }, "timeout_seconds": 60 }),
+    ];
+
+    for body in cases {
+        app.post("/api/v1/monitors")
+            .token(&token)
+            .json(body)
+            .await
+            .assert_unprocessable();
+    }
+
+    app.assert_database_count("monitors", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn results_are_returned_newest_first_and_limited(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token_for(&user).await?;
+    let monitor = Monitor::factory().create().await?;
+
+    for minutes_ago in 0..5 {
+        create!(CheckResult::factory() {
+            monitor: &monitor,
+            response_time_ms: 100 + minutes_ago,
+            checked_at: laravel::now().minus(i64::from(minutes_ago).minutes()),
+        })
+        .await?;
+    }
+
+    app.get(format!("/api/v1/monitors/{}/results?limit=2", monitor.id))
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_count(2)
+        .assert_json_path("0.response_time_ms", 100)
+        .assert_json_path("1.response_time_ms", 101);
+
+    Ok(())
+}

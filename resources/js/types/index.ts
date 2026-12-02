@@ -134,3 +134,11 @@ export interface PublicStatus {
     incidents: { monitor: string; started_at: string; resolved_at: string | null }[];
     generated_at: string;
 }
+
+export interface ApiKey {
+    id: string;
+    name: string;
+    token_prefix: string;
+    last_used_at: string | null;
+    created_at: string;
+}

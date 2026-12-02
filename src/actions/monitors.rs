@@ -4,7 +4,97 @@ use laravel::prelude::*;
 use crate::actions::probes::Outcome;
 use crate::events::MonitorStatusChanged;
 use crate::jobs::CheckMonitor;
-use crate::models::{CheckResult, Incident, Monitor, MonitorStatus};
+use crate::models::{CheckResult, Incident, Monitor, MonitorStatus, Probe};
+
+/// Everything a person or API client chooses about a monitor.
+pub struct MonitorSettings {
+    pub name: String,
+    pub probe: Probe,
+    pub interval_seconds: i32,
+    pub timeout_seconds: i32,
+    pub retries: i32,
+}
+
+impl MonitorSettings {
+    /// What makes these settings unusable, for callers whose input was not validated field by field.
+    pub fn problem(&self) -> Option<&'static str> {
+        if !(20..=86_400).contains(&self.interval_seconds) {
+            return Some("The interval must be between 20 and 86400 seconds.");
+        }
+
+        if !(1..=60).contains(&self.timeout_seconds) || self.timeout_seconds >= self.interval_seconds {
+            return Some("The timeout must be between 1 and 60 seconds and shorter than the interval.");
+        }
+
+        if !(0..=10).contains(&self.retries) {
+            return Some("The retries must be between 0 and 10.");
+        }
+
+        match &self.probe {
+            Probe::Http { url, .. } if !(url.starts_with("http://") || url.starts_with("https://")) => {
+                Some("The probe url must be an http or https URL.")
+            }
+            Probe::Tcp { host, port } | Probe::Certificate { host, port, .. }
+                if host.trim().is_empty() || *port == 0 =>
+            {
+                Some("The probe needs a host and a port.")
+            }
+            Probe::Ping { host } | Probe::Dns { hostname: host, .. } if host.trim().is_empty() => {
+                Some("The probe needs a host.")
+            }
+            _ => None,
+        }
+    }
+
+    // A push monitor gets one full interval plus its grace period before silence counts as down...
+    fn first_deadline(&self) -> laravel::time::Timestamp {
+        let now = laravel::now();
+
+        match self.probe {
+            Probe::Push => now
+                .plus((self.interval_seconds + self.timeout_seconds).seconds())
+                .timestamp(),
+            _ => now.timestamp(),
+        }
+    }
+}
+
+pub async fn create(settings: MonitorSettings) -> laravel::Result<Monitor> {
+    let push_token = (settings.probe == Probe::Push).then(|| laravel::str::random(32));
+    let next_check_at = settings.first_deadline();
+
+    create!(Monitor {
+        name: settings.name,
+        probe: settings.probe,
+        interval_seconds: settings.interval_seconds,
+        timeout_seconds: settings.timeout_seconds,
+        retries: settings.retries,
+        push_token,
+        next_check_at,
+    })
+    .await
+}
+
+pub async fn update(mut monitor: Monitor, settings: MonitorSettings) -> laravel::Result<Monitor> {
+    let push_token = match (&settings.probe, monitor.push_token.take()) {
+        (Probe::Push, None) => Some(laravel::str::random(32)),
+        (_, existing) => existing,
+    };
+    let next_check_at = settings.first_deadline();
+
+    update!(monitor {
+        name: settings.name,
+        probe: settings.probe,
+        interval_seconds: settings.interval_seconds,
+        timeout_seconds: settings.timeout_seconds,
+        retries: settings.retries,
+        push_token,
+        next_check_at,
+    })
+    .await?;
+
+    Ok(monitor)
+}
 
 pub async fn dispatch_due() -> laravel::Result<()> {
     let due = Monitor::query()
