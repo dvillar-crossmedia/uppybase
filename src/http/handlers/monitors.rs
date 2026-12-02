@@ -14,8 +14,8 @@ use crate::actions::uptime::{self, Bucket};
 use crate::http::handlers::heartbeats;
 use crate::http::toast;
 use crate::models::{
-    CheckResult, DnsRecordType, JsonAssertion, MaintenanceWindow, Monitor, MonitorStatus, NotificationChannel, Probe,
-    ProbeKind, Tag,
+    CheckResult, DnsRecordType, JsonAssertion, MaintenanceWindow, Monitor, MonitorStatus, NotificationChannel,
+    Occurrence, Probe, ProbeKind, Tag,
 };
 
 const BUCKET_SECONDS: i64 = 30 * 60;
@@ -127,21 +127,23 @@ pub async fn show(mut monitor: Monitor, Query(query): Query<ShowQuery>) -> larav
         .limit(RECENT_RESULTS)
         .get()
         .await?;
-    let windows: Vec<MaintenanceWindow> = maintenance::ahead()
+    let now = laravel::now().timestamp();
+    let windows: Vec<(MaintenanceWindow, Occurrence)> = maintenance::ahead()
         .await?
         .into_iter()
-        .filter(|window| window.covers(monitor.id))
+        .filter(|(window, _)| window.covers(monitor.id))
         .collect();
-    let is_under_maintenance = windows.iter().any(MaintenanceWindow::is_active);
+    let is_under_maintenance = windows.iter().any(|(_, next)| next.starts_at <= now);
     let maintenance: Vec<Value> = windows
         .iter()
-        .map(|window| {
+        .map(|(window, next)| {
             json!({
                 "id": window.id,
                 "title": window.title,
-                "starts_at": window.starts_at,
-                "ends_at": window.ends_at,
-                "active": window.is_active(),
+                "starts_at": next.starts_at,
+                "ends_at": next.ends_at,
+                "recurrence": window.recurrence,
+                "active": next.starts_at <= now,
             })
         })
         .collect();

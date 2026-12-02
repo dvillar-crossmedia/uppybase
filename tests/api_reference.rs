@@ -1,6 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use app::models::{ApiKey, CheckResult, Incident, Monitor, NotificationChannel, StatusPage, User};
+use app::models::{
+    ApiKey, CheckResult, DayOfWeek, Frequency, Incident, MaintenanceWindow, Monitor, NotificationChannel, Recurrence,
+    StatusPage, User,
+};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::TestResponse;
@@ -322,6 +325,7 @@ async fn every_documented_guard_holds(app: Application) -> laravel::Result<()> {
         ("monitor", UNKNOWN_ID.to_string()),
         ("status_page", UNKNOWN_ID.to_string()),
         ("notification_channel", UNKNOWN_ID.to_string()),
+        ("maintenance_window", UNKNOWN_ID.to_string()),
     ]);
 
     for ((method, path), operation) in operations(&document) {
@@ -375,6 +379,7 @@ async fn errors_are_json_everywhere_under_the_api(app: Application) -> laravel::
         ("/api/v1/monitors", UNKNOWN_ID),
         ("/api/v1/status-pages", UNKNOWN_ID),
         ("/api/v1/notification-channels", UNKNOWN_ID),
+        ("/api/v1/maintenance-windows", UNKNOWN_ID),
     ] {
         app.get(format!("{url}/{id}"))
             .token(&token)
@@ -417,6 +422,15 @@ async fn the_request_examples_work(app: Application) -> laravel::Result<()> {
         (
             "notification_channel",
             NotificationChannel::factory().create().await?.id.to_string(),
+        ),
+        (
+            "maintenance_window",
+            MaintenanceWindow::factory()
+                .covering_all()
+                .create()
+                .await?
+                .id
+                .to_string(),
         ),
     ]);
     let mut tried = 0;
@@ -520,6 +534,48 @@ async fn responses_have_exactly_the_documented_fields(app: Application) -> larav
         .await
         .json();
     assert_matches(&document, "NotificationChannel", &shown);
+
+    let once = MaintenanceWindow::factory().create().await?;
+    once.monitors().attach(&monitor).await?;
+    let shown = app
+        .get(format!("/api/v1/maintenance-windows/{}", once.id))
+        .token(&token)
+        .await
+        .json();
+    assert_matches(&document, "MaintenanceWindow", &shown);
+    assert_matches(&document, "Occurrence", &shown["next_occurrence"]);
+
+    let recurrences = [
+        ("DailyRecurrence", Frequency::Daily),
+        (
+            "WeeklyRecurrence",
+            Frequency::Weekly {
+                weekdays: vec![DayOfWeek::Monday],
+            },
+        ),
+        ("MonthlyRecurrence", Frequency::Monthly { day_of_month: 1 }),
+    ];
+    for (schema, frequency) in recurrences {
+        let recurrence = Recurrence {
+            frequency,
+            start_time: "02:00".parse().unwrap(),
+            duration_minutes: 60,
+            timezone: "UTC".into(),
+            until: None,
+        };
+        let window = MaintenanceWindow::factory()
+            .covering_all()
+            .repeating(recurrence)
+            .create()
+            .await?;
+        let shown = app
+            .get(format!("/api/v1/maintenance-windows/{}", window.id))
+            .token(&token)
+            .await
+            .json();
+        assert_matches(&document, "MaintenanceWindow", &shown);
+        assert_matches(&document, schema, &shown["recurrence"]);
+    }
 
     Ok(())
 }

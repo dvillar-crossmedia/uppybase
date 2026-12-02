@@ -1,6 +1,8 @@
-use app::models::{MaintenanceWindow, Monitor, MonitorStatus, StatusPage, User};
+use app::models::{DayOfWeek, Frequency, MaintenanceWindow, Monitor, MonitorStatus, StatusPage, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::time::{Timestamp, civil};
+use serde_json::Value;
 
 #[laravel::test]
 async fn an_admin_can_plan_a_window_for_chosen_monitors(app: Application) -> laravel::Result<()> {
@@ -40,6 +42,193 @@ async fn an_admin_can_plan_a_window_for_chosen_monitors(app: Application) -> lar
         .equals("windows.0.title", "Database upgrade")
         .equals("windows.0.state", "upcoming")
         .equals("windows.0.monitors.0", monitor.name.as_str());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_admin_can_plan_a_recurring_window(app: Application) -> laravel::Result<()> {
+    app.travel_to("2027-01-06T12:00:00Z".parse::<Timestamp>()?);
+    let admin = User::factory().create().await?;
+
+    app.post("/maintenance")
+        .acting_as(&admin)
+        .json(json!({
+            "title": "Patch night",
+            "starts_at": null,
+            "ends_at": null,
+            "recurrence": {
+                "frequency": "weekly",
+                "weekdays": ["tuesday", "thursday"],
+                "start_time": "23:30",
+                "duration_minutes": 90,
+                "timezone": "Europe/Amsterdam",
+                "until": "2027-06-30",
+            },
+            "all_monitors": true,
+        }))
+        .await
+        .assert_redirect_to("/maintenance");
+
+    let window = MaintenanceWindow::query().first_or_fail().await?;
+    let recurrence = window.recurrence.clone().expect("the window repeats");
+    assert_eq!(
+        recurrence.frequency,
+        Frequency::Weekly {
+            weekdays: vec![DayOfWeek::Tuesday, DayOfWeek::Thursday]
+        }
+    );
+    assert_eq!(recurrence.until, Some(civil::date(2027, 6, 30)));
+    assert_eq!(window.starts_at, "2027-01-07T22:30:00Z".parse()?);
+    assert_eq!(window.ends_at, "2027-01-08T00:00:00Z".parse()?);
+
+    app.get("/maintenance")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("windows.0.state", "upcoming")
+        .equals("windows.0.recurrence.frequency", "weekly")
+        .equals("windows.0.recurrence.start_time", "23:30")
+        .equals("windows.0.next.starts_at", "2027-01-07T22:30:00Z");
+
+    app.travel_to("2027-01-12T23:00:00Z".parse::<Timestamp>()?);
+
+    app.get("/maintenance")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("windows.0.state", "active")
+        .equals("windows.0.next.starts_at", "2027-01-12T22:30:00Z");
+
+    app.get(format!("/maintenance/{}/edit", window.id))
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("window.recurrence.weekdays", json!(["tuesday", "thursday"]));
+
+    app.travel_to("2027-07-01T12:00:00Z".parse::<Timestamp>()?);
+
+    app.get("/maintenance")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("windows.0.state", "past")
+        .equals("windows.0.next", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_window_can_be_switched_between_one_off_and_recurring(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().create().await?;
+    let window = MaintenanceWindow::factory().covering_all().create().await?;
+    let url = format!("/maintenance/{}", window.id);
+
+    app.put(&url)
+        .acting_as(&admin)
+        .json(json!({
+            "title": "Monthly",
+            "starts_at": null,
+            "ends_at": null,
+            "recurrence": {
+                "frequency": "monthly",
+                "weekdays": [],
+                "day_of_month": 31,
+                "start_time": "04:00",
+                "duration_minutes": 30,
+                "until": null,
+            },
+            "all_monitors": true,
+        }))
+        .await
+        .assert_redirect_to("/maintenance");
+
+    let recurrence = MaintenanceWindow::find_or_fail(window.id).await?.recurrence;
+    assert_eq!(
+        recurrence.map(|recurrence| (recurrence.frequency, recurrence.timezone)),
+        Some((Frequency::Monthly { day_of_month: 31 }, "UTC".to_string()))
+    );
+
+    app.put(&url)
+        .acting_as(&admin)
+        .json(json!({
+            "title": "Once",
+            "starts_at": "2030-01-01T10:00:00Z",
+            "ends_at": "2030-01-01T11:00:00Z",
+            "recurrence": null,
+            "all_monitors": true,
+        }))
+        .await
+        .assert_redirect_to("/maintenance");
+
+    let window = MaintenanceWindow::find_or_fail(window.id).await?;
+    assert!(window.recurrence.is_none());
+    assert_eq!(window.starts_at, "2030-01-01T10:00:00Z".parse()?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_recurring_window_needs_a_usable_schedule(app: Application) -> laravel::Result<()> {
+    app.travel_to("2027-01-06T12:00:00Z".parse::<Timestamp>()?);
+    let admin = User::factory().create().await?;
+    let invalid = |recurrence: Value| {
+        json!({
+            "title": "Patch night",
+            "recurrence": recurrence,
+            "all_monitors": true,
+        })
+    };
+
+    app.post("/maintenance")
+        .acting_as(&admin)
+        .json(invalid(json!({
+            "frequency": "weekly",
+            "weekdays": [],
+            "start_time": "25:00",
+            "duration_minutes": 0,
+            "timezone": "Mars/Olympus_Mons",
+        })))
+        .await
+        .assert_invalid(&[
+            "recurrence.weekdays",
+            "recurrence.start_time",
+            "recurrence.duration_minutes",
+            "recurrence.timezone",
+        ]);
+
+    app.post("/maintenance")
+        .acting_as(&admin)
+        .json(invalid(json!({
+            "frequency": "monthly",
+            "start_time": "02:00",
+            "duration_minutes": 1441,
+        })))
+        .await
+        .assert_invalid(&["recurrence.day_of_month", "recurrence.duration_minutes"]);
+
+    app.post("/maintenance")
+        .acting_as(&admin)
+        .json(invalid(json!({
+            "frequency": "hourly",
+            "start_time": "02:00",
+            "duration_minutes": 60,
+        })))
+        .await
+        .assert_invalid(&["recurrence.frequency"]);
+
+    app.post("/maintenance")
+        .acting_as(&admin)
+        .json(invalid(json!({
+            "frequency": "daily",
+            "start_time": "02:00",
+            "duration_minutes": 60,
+            "until": "2027-01-05",
+        })))
+        .await
+        .assert_invalid(&["recurrence.until"]);
+
+    app.assert_database_count("maintenance_windows", 0).await;
 
     Ok(())
 }

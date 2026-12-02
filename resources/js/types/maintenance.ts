@@ -1,34 +1,82 @@
 export type MaintenanceState = 'active' | 'upcoming' | 'past';
 
+export type Frequency = 'daily' | 'weekly' | 'monthly';
+
+export type DayOfWeek = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
+
+interface RecurrenceTiming {
+    /** Local wall-clock time in `timezone`, as `HH:MM`. */
+    start_time: string;
+    duration_minutes: number;
+    timezone: string;
+    /** The last local date an occurrence may start on. */
+    until: string | null;
+}
+
+export type Recurrence =
+    | (RecurrenceTiming & { frequency: 'daily' })
+    | (RecurrenceTiming & { frequency: 'weekly'; weekdays: DayOfWeek[] })
+    | (RecurrenceTiming & { frequency: 'monthly'; day_of_month: number });
+
+export interface Occurrence {
+    starts_at: string;
+    ends_at: string;
+}
+
 export interface MaintenanceWindowSummary {
     id: string;
     title: string;
     description: string | null;
+    /** The window, or a repeating window's first occurrence. */
     starts_at: string;
     ends_at: string;
+    recurrence: Recurrence | null;
+    /** The occurrence in progress, or else the next one; null once the window is over. */
+    next: Occurrence | null;
     all_monitors: boolean;
     /** Names of the chosen monitors; empty when the window covers all of them. */
     monitors: string[];
     state: MaintenanceState;
 }
 
-/** Times are UTC instants from the server and local `datetime-local` values while the form is being edited. */
-export interface MaintenanceWindowFormData {
+/** A window as the server sends it to the form. */
+export interface MaintenanceWindowData {
     id?: string;
     title: string;
     description: string | null;
     starts_at: string | null;
     ends_at: string | null;
+    recurrence: Recurrence | null;
     all_monitors: boolean;
     monitor_ids: string[];
 }
 
-/** An active or upcoming window that covers the monitor being viewed. */
+export type Repeat = 'once' | Frequency;
+
+/** Times are local `datetime-local` values while the form is being edited; number fields hold their input text. */
+export interface MaintenanceWindowFormData {
+    title: string;
+    description: string;
+    repeat: Repeat;
+    starts_at: string;
+    ends_at: string;
+    weekdays: DayOfWeek[];
+    day_of_month: string;
+    start_time: string;
+    duration_minutes: string;
+    timezone: string;
+    until: string;
+    all_monitors: boolean;
+    monitor_ids: string[];
+}
+
+/** An active or upcoming window that covers the monitor being viewed, with its current or next occurrence. */
 export interface MonitorMaintenance {
     id: string;
     title: string;
     starts_at: string;
     ends_at: string;
+    recurrence: Recurrence | null;
     active: boolean;
 }
 
@@ -38,6 +86,7 @@ export interface PublicMaintenance {
     description: string | null;
     starts_at: string;
     ends_at: string;
+    recurrence: Recurrence | null;
     active: boolean;
     monitors: string[];
 }

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::maintenance::{self, Maintenance};
 use crate::actions::uptime::{self, Bucket};
 use crate::http::middleware::host_of;
-use crate::models::{Incident, Monitor, MonitorStatus, StatusPage};
+use crate::models::{Incident, Monitor, MonitorStatus, Recurrence, StatusPage};
 
 const HISTORY_DAYS: i64 = 90;
 const INCIDENT_DAYS: i64 = 14;
@@ -56,8 +56,10 @@ pub struct PublicIncident {
 pub struct PublicMaintenance {
     pub title: String,
     pub description: Option<String>,
+    /// The occurrence in progress, or else the next one.
     pub starts_at: Timestamp,
     pub ends_at: Timestamp,
+    pub recurrence: Option<Recurrence>,
     pub active: bool,
     pub monitors: Vec<String>,
 }
@@ -139,11 +141,12 @@ async fn recent_incidents(monitors: &[Monitor], ids: &[Uuid]) -> laravel::Result
 }
 
 async fn planned_maintenance(monitors: &[Monitor]) -> laravel::Result<Vec<PublicMaintenance>> {
+    let now = laravel::now().timestamp();
     let windows = maintenance::ahead().await?;
 
     Ok(windows
         .iter()
-        .filter_map(|window| {
+        .filter_map(|(window, next)| {
             let covered: Vec<String> = monitors
                 .iter()
                 .filter(|monitor| window.covers(monitor.id))
@@ -153,9 +156,10 @@ async fn planned_maintenance(monitors: &[Monitor]) -> laravel::Result<Vec<Public
             (!covered.is_empty()).then(|| PublicMaintenance {
                 title: window.title.clone(),
                 description: window.description.clone(),
-                starts_at: window.starts_at,
-                ends_at: window.ends_at,
-                active: window.is_active(),
+                starts_at: next.starts_at,
+                ends_at: next.ends_at,
+                recurrence: window.recurrence.clone(),
+                active: next.starts_at <= now,
                 monitors: covered,
             })
         })

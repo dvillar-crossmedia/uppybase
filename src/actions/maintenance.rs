@@ -1,8 +1,44 @@
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::{Span, Timestamp};
+use laravel::validation::invalid;
 
-use crate::models::{MaintenanceWindow, Monitor};
+use crate::actions::status_pages;
+use crate::models::{MaintenanceWindow, Monitor, Occurrence, Recurrence};
+
+/// Everything a person or API client chooses about a maintenance window.
+pub struct MaintenanceSettings {
+    pub title: String,
+    pub description: Option<String>,
+    pub schedule: Schedule,
+    pub all_monitors: bool,
+    /// Ignored when the window covers all monitors.
+    pub monitor_ids: Vec<Uuid>,
+}
+
+pub enum Schedule {
+    Once { starts_at: Timestamp, ends_at: Timestamp },
+    Repeating(Recurrence),
+}
+
+impl Schedule {
+    // A repeating window is stored with its first occurrence from now on, which is also where the series begins...
+    fn first_occurrence(&self) -> laravel::Result<(Occurrence, Option<Recurrence>)> {
+        match self {
+            Schedule::Once { starts_at, ends_at } => Ok((
+                Occurrence {
+                    starts_at: *starts_at,
+                    ends_at: *ends_at,
+                },
+                None,
+            )),
+            Schedule::Repeating(recurrence) => match recurrence.next_after(laravel::now().timestamp()) {
+                Some(first) => Ok((first, Some(recurrence.clone()))),
+                None => invalid!("recurrence.until" => "The series ends before its first occurrence."),
+            },
+        }
+    }
+}
 
 /// The windows in effect right now, read once and asked about many monitors.
 pub struct Maintenance {
@@ -33,25 +69,114 @@ impl Maintenance {
     }
 }
 
+pub async fn create(settings: MaintenanceSettings) -> laravel::Result<MaintenanceWindow> {
+    let monitor_ids = settings.covered_monitor_ids().await?;
+    let (first, recurrence) = settings.schedule.first_occurrence()?;
+
+    let window = create!(MaintenanceWindow {
+        title: settings.title,
+        description: settings.description,
+        starts_at: first.starts_at,
+        ends_at: first.ends_at,
+        recurrence,
+        all_monitors: settings.all_monitors,
+    })
+    .await?;
+
+    window.monitors().sync(&monitor_ids).await?;
+    status_pages::forget_all().await?;
+
+    Ok(window)
+}
+
+pub async fn update(
+    mut window: MaintenanceWindow,
+    settings: MaintenanceSettings,
+) -> laravel::Result<MaintenanceWindow> {
+    let monitor_ids = settings.covered_monitor_ids().await?;
+    let (first, recurrence) = settings.schedule.first_occurrence()?;
+
+    update!(window {
+        title: settings.title,
+        description: settings.description,
+        starts_at: first.starts_at,
+        ends_at: first.ends_at,
+        recurrence,
+        all_monitors: settings.all_monitors,
+    })
+    .await?;
+
+    window.monitors().sync(&monitor_ids).await?;
+    status_pages::forget_all().await?;
+
+    Ok(window)
+}
+
+pub async fn delete(window: MaintenanceWindow) -> laravel::Result<()> {
+    window.delete().await?;
+
+    status_pages::forget_all().await
+}
+
+impl MaintenanceSettings {
+    // A window over all monitors keeps no list, so monitors added later are covered too...
+    async fn covered_monitor_ids(&self) -> laravel::Result<Vec<Uuid>> {
+        if self.all_monitors {
+            return Ok(Vec::new());
+        }
+
+        let ids: Vec<Uuid> = Monitor::find_many(self.monitor_ids.clone())
+            .await?
+            .iter()
+            .map(|monitor| monitor.id)
+            .collect();
+
+        if ids.is_empty() {
+            invalid!(monitor_ids => "Choose at least one monitor, or cover all of them.");
+        }
+
+        Ok(ids)
+    }
+}
+
 pub async fn current() -> laravel::Result<Maintenance> {
-    let windows = MaintenanceWindow::query()
-        .filter(!MaintenanceWindow::starts_at.is_future() & MaintenanceWindow::ends_at.is_future())
+    let now = laravel::now().timestamp();
+
+    let mut windows = MaintenanceWindow::query()
+        .filter(
+            MaintenanceWindow::starts_at.le(now)
+                & (MaintenanceWindow::ends_at.gt(now) | MaintenanceWindow::recurrence.is_not_null()),
+        )
         .with(MaintenanceWindow::monitors)
         .get()
         .await?;
+    windows.retain(|window| window.is_active_at(now));
 
     Ok(Maintenance { windows })
 }
 
-/// Windows that are active or still to come, soonest first.
-pub async fn ahead() -> laravel::Result<Vec<MaintenanceWindow>> {
-    MaintenanceWindow::query()
-        .filter(MaintenanceWindow::ends_at.is_future())
+/// Windows that are in progress or still to come, each with its current or next occurrence, soonest first.
+pub async fn ahead() -> laravel::Result<Vec<(MaintenanceWindow, Occurrence)>> {
+    let now = laravel::now().timestamp();
+
+    let windows = MaintenanceWindow::query()
+        .filter(MaintenanceWindow::ends_at.gt(now) | MaintenanceWindow::recurrence.is_not_null())
         .with(MaintenanceWindow::monitors)
-        .order_by(MaintenanceWindow::starts_at.asc())
         .order_by(MaintenanceWindow::id.asc())
         .get()
-        .await
+        .await?;
+
+    let mut ahead: Vec<(MaintenanceWindow, Occurrence)> = windows
+        .into_iter()
+        .filter_map(|window| {
+            let next = window.next_occurrence(now)?;
+
+            Some((window, next))
+        })
+        .collect();
+    ahead.sort_by_key(|(_, next)| next.starts_at);
+
+    Ok(ahead)
 }
 
 /// Keeps every monitor under maintenance due, so the first scheduler run after its window checks it straight away.
@@ -74,10 +199,14 @@ pub async fn hold_due(maintenance: &Maintenance) -> laravel::Result<()> {
 
 /// When the latest window covering the monitor ended, if that was less than `within` ago.
 pub async fn ended_within(monitor_id: Uuid, within: Span) -> laravel::Result<Option<Timestamp>> {
+    let now = laravel::now().timestamp();
     let since = laravel::now().checked_sub(within)?.timestamp();
 
     let windows = MaintenanceWindow::query()
-        .filter(MaintenanceWindow::ends_at.gt(since) & !MaintenanceWindow::ends_at.is_future())
+        .filter(
+            MaintenanceWindow::starts_at.lt(now)
+                & (MaintenanceWindow::ends_at.gt(since) | MaintenanceWindow::recurrence.is_not_null()),
+        )
         .with(MaintenanceWindow::monitors)
         .get()
         .await?;
@@ -85,6 +214,7 @@ pub async fn ended_within(monitor_id: Uuid, within: Span) -> laravel::Result<Opt
     Ok(windows
         .iter()
         .filter(|window| window.covers(monitor_id))
-        .map(|window| window.ends_at)
+        .filter_map(|window| window.last_ended(now))
+        .filter(|ended_at| *ended_at > since)
         .max())
 }
