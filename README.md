@@ -1,25 +1,18 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# uppybase
 
-## About Laravel
+Open-source uptime monitoring that runs on your own server. uppybase checks your websites, servers and scheduled jobs, tells you when one of them stops working, and shows the people who depend on them how things stand.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+- **Six kinds of monitor**: HTTP, TCP, ping, DNS, TLS certificate and push (heartbeat) checks, each with its own interval, timeout and retries.
+- **Alerts** by email, Slack, Microsoft Teams, Discord, Telegram, PagerDuty, ntfy or a webhook, to every channel or only the ones a monitor picks.
+- **Public status pages** with 90 days of history, announcements and an optional domain of their own.
+- **Maintenance windows**, once or on a schedule, that pause checks and alerts.
+- **Groups, environments and tags** to keep many monitors in order.
+- **A team** with admin and viewer roles, invitations and two-factor authentication.
+- **A REST API** for everything an admin can set up by hand, described in OpenAPI 3.1.
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+Your monitors, results and credentials stay in your own database. There is no hosted version and no telemetry.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+uppybase is a Rust server, built with Laravel for Rust, with a React interface. It stores its data in PostgreSQL and uses Redis for the queue, the cache and sessions.
 
 ## Self-hosting
 
@@ -135,14 +128,14 @@ Keep `.env` with your backups: without its `APP_KEY`, encrypted values in the du
 
 Everything an admin sets up can also be scripted through the REST API at `/api/v1`, with a key from **Settings → API keys**. Its reference is linked from that page; the OpenAPI 3.1 document is [`resources/openapi.json`](resources/openapi.json), also served at `/api/v1/openapi.json`.
 
-## Code of Conduct
+## Contributing
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Bug reports and feature requests are welcome in the [issues](https://github.com/uppybase/uppybase/issues). For a larger change, open an issue first so we can agree on the approach before you write the code.
 
-## Security Vulnerabilities
+## Security vulnerabilities
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Please do not report a security problem in a public issue. Report it privately through [GitHub's security advisories](https://github.com/uppybase/uppybase/security/advisories/new) instead.
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+uppybase is open-source software licensed under the [MIT license](LICENSE.md).
