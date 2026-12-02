@@ -1,0 +1,105 @@
+{#-
+    The frame every uppybase email shares: preheader, logo lockup, card, and footer.
+
+    Styles are inline so the layout holds when a client strips `<style>`; the style block only adds
+    dark mode and the narrow-screen tweaks. Colors are the hex values of `resources/css/tokens.css`.
+    Children fill `preheader`, `content`, and `reason`, and pass `installation` (the APP_URL host).
+-#}
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{% block title %}uppybase{% endblock %}</title>
+<style>
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+body { margin: 0 !important; padding: 0 !important; width: 100% !important; }
+a { text-decoration: none; }
+.u-link { text-decoration: underline !important; }
+@media only screen and (max-width: 600px) {
+    .u-page { padding: 24px 12px 32px !important; }
+    .u-card-cell { padding: 28px 22px 26px !important; }
+    .u-chrome { padding-left: 10px !important; padding-right: 10px !important; }
+    .u-h1 { font-size: 22px !important; }
+    .u-fact-label, .u-fact-value { display: block !important; width: auto !important; }
+    .u-fact-label { padding: 12px 16px 2px !important; }
+    .u-fact-value { padding: 0 16px 12px !important; border-top: 0 !important; }
+}
+@media (prefers-color-scheme: dark) {
+    .u-bg { background-color: #0b1020 !important; }
+    .u-card { background-color: #111831 !important; border-color: #232e52 !important; }
+    .u-text { color: #e6ebf8 !important; }
+    .u-muted { color: #94a0c0 !important; }
+    .u-subtle { color: #64708f !important; }
+    .u-rule { border-color: #232e52 !important; }
+    .u-panel { background-color: #0e1429 !important; border-color: #232e52 !important; }
+    .u-link-brand { color: #60a5fa !important; }
+    .u-button { background-color: #3b82f6 !important; border-color: #3b82f6 !important; }
+    .u-badge-down { background-color: #3a1d28 !important; color: #f87171 !important; }
+    .u-badge-up { background-color: #12332f !important; color: #34d399 !important; }
+    .u-badge-test { background-color: #172347 !important; color: #7cb1fb !important; }
+    .u-dot-down { background-color: #f87171 !important; }
+    .u-dot-up { background-color: #34d399 !important; }
+    .u-dot-test { background-color: #7cb1fb !important; }
+}
+[data-ogsc] .u-text { color: #e6ebf8 !important; }
+[data-ogsc] .u-muted { color: #94a0c0 !important; }
+[data-ogsc] .u-subtle { color: #64708f !important; }
+[data-ogsc] .u-link-brand { color: #60a5fa !important; }
+[data-ogsb] .u-bg { background-color: #0b1020 !important; }
+[data-ogsb] .u-card { background-color: #111831 !important; }
+[data-ogsb] .u-panel { background-color: #0e1429 !important; }
+</style>
+<!--[if mso]>
+<style>
+* { font-family: 'Segoe UI', Arial, sans-serif !important; }
+</style>
+<![endif]-->
+</head>
+<body class="u-bg" style="margin: 0; padding: 0; width: 100%; background-color: #f7f9fc; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
+<div style="display: none; max-height: 0; max-width: 0; overflow: hidden; opacity: 0; mso-hide: all; font-size: 1px; line-height: 1px; color: #f7f9fc;">{% block preheader %}{% endblock %}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+<table class="u-bg" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f7f9fc" style="width: 100%; background-color: #f7f9fc;">
+<tr>
+<td class="u-page" align="center" style="padding: 40px 16px 48px;">
+<!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; max-width: 560px; font-family: Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+<tr>
+<td class="u-chrome" style="padding: 0 4px 20px;">
+<a href="{{ app_url }}" target="_blank" style="text-decoration: none;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td width="32" height="32" align="center" valign="middle" bgcolor="#2563eb" style="width: 32px; height: 32px; border-radius: 9px; background-color: #2563eb; background-image: linear-gradient(160deg, #4f93f8 0%, #1d4ed8 100%); color: #ffffff; font-family: Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 19px; font-weight: 800; line-height: 32px; text-align: center; mso-line-height-rule: exactly;"><span style="color: #ffffff;">U</span><span style="display: inline-block; width: 5px; height: 5px; margin: 0 0 0 1px; border-radius: 3px; background-color: #6ee7b7; vertical-align: 12px; font-size: 0; line-height: 0;"></span></td>
+<td class="u-text" style="padding-left: 10px; color: #0b1020; font-family: Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; line-height: 32px; mso-line-height-rule: exactly;">uppybase</td>
+</tr>
+</table>
+</a>
+</td>
+</tr>
+<tr>
+<td class="u-card" bgcolor="#ffffff" style="background-color: #ffffff; border: 1px solid #d9e0ee; border-radius: 14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td class="u-card-cell u-text" style="padding: 36px 36px 32px; color: #0b1020; font-family: Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 15px; line-height: 24px; text-align: left;">
+{% block content %}{% endblock %}
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td class="u-chrome u-subtle" style="padding: 24px 4px 0; color: #7c88a6; font-family: Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 12px; line-height: 19px; text-align: left;">
+Sent by the uppybase installation at <a class="u-subtle u-link" href="{{ app_url }}" target="_blank" style="color: #7c88a6; text-decoration: underline;">{{ installation }}</a>.<br>
+{% block reason %}{% endblock %}
+</td>
+</tr>
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td>
+</tr>
+</table>
+</body>
+</html>

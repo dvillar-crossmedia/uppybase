@@ -1,0 +1,37 @@
+{% extends "mail.layout" %}
+{% import "mail.components" as ui %}
+
+{% block title %}{{ alert.title }}{% endblock %}
+
+{% block preheader %}
+{%- if alert.event == "monitor.down" %}{{ alert.body }} · since {{ time }}
+{%- elif alert.event == "monitor.up" %}Back up after {{ alert.downtime }} of downtime.
+{%- else %}{{ alert.body }}{% endif -%}
+{% endblock %}
+
+{% block content %}
+{%- if alert.event == "monitor.down" %}
+{{ ui.badge("down", "Down") }}
+{{ ui.headline(alert.title) }}
+{% call ui.lead() %}uppybase can't reach {{ alert.monitor }}. You'll get another email when it recovers.{% endcall %}
+{{ ui.facts([["Monitor", alert.monitor], ["Checks", alert.checks], ["Cause", alert.body], ["Down since", time]]) }}
+{%- elif alert.event == "monitor.up" %}
+{{ ui.badge("up", "Up") }}
+{{ ui.headline(alert.title) }}
+{% call ui.lead() %}{{ alert.monitor }} recovered after {{ alert.downtime }} of downtime.{% endcall %}
+{{ ui.facts([["Monitor", alert.monitor], ["Checks", alert.checks], ["Downtime", alert.downtime], ["Recovered at", time]]) }}
+{%- else %}
+{{ ui.badge("test", "Test") }}
+{{ ui.headline(alert.title) }}
+{% call ui.lead() %}{{ alert.body }} Alerts for your monitors arrive here when they go down and when they recover.{% endcall %}
+{{ ui.facts([["Sent at", time]], last=true) }}
+{%- endif %}
+{%- if alert.url %}
+{{ ui.action("View monitor", alert.url) }}
+{%- endif %}
+{% endblock %}
+
+{% block reason %}
+{%- if alert.event == "test" %}You're getting this because someone sent a test notification to this email channel.
+{%- else %}You're getting this because this address is an email channel for this monitor's alerts.{% endif -%}
+{% endblock %}

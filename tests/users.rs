@@ -219,12 +219,37 @@ async fn an_invitation_is_emailed_with_its_join_link(app: Application) -> larave
             .text()
             .is_some_and(|text| text.contains(&url) && text.contains("a viewer"))
     );
+    assert!(
+        invitation
+            .html()
+            .is_some_and(|html| html.contains(&url) && html.contains("Abigail") && html.contains("a viewer"))
+    );
     response.assert_inertia().flash("invitation.url", url.as_str());
 
     app.get(join_path(&url))
         .await
         .assert_inertia()
         .component("auth/AcceptInvitation");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_invitation_email_escapes_the_inviters_name(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let admin = create!(User::factory() { name: "<img src=x onerror=alert(1)>" }).await?;
+
+    app.post("/settings/invitations")
+        .acting_as(&admin)
+        .json(json!({ "email": "new@example.com", "role": "admin" }))
+        .await
+        .assert_redirect();
+
+    mail.assert_queued_where::<TeamInvitation>(|queued| {
+        queued.html().is_some_and(|html| {
+            !html.contains("<img") && html.contains("&lt;img src=x onerror=alert(1)&gt;") && html.contains("an admin")
+        })
+    });
 
     Ok(())
 }

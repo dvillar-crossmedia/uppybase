@@ -39,6 +39,9 @@ async fn known_and_unknown_addresses_get_the_same_answer(app: Application) -> la
             && queued.mailable().url.starts_with("http")
             && queued.mailable().url.contains("/reset-password/")
             && queued.text().is_some_and(|text| text.contains("60 minutes"))
+            && queued.html().is_some_and(|html| {
+                html.contains("Hi Taylor") && html.contains(&queued.mailable().url) && html.contains("60 minutes")
+            })
     });
 
     Ok(())

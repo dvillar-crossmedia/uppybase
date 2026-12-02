@@ -2,6 +2,7 @@ use app::actions::alerts::Alert;
 use app::events::MonitorStatusChanged;
 use app::jobs::{CheckMonitor, SendAlert};
 use app::listeners::alert_channels;
+use app::mail::AlertMail;
 use app::models::{ChannelConfig, Incident, Monitor, MonitorStatus, NotificationChannel, User};
 use laravel::http::client::{self, Request};
 use laravel::model::create;
@@ -312,8 +313,95 @@ async fn each_channel_kind_receives_the_alert_in_its_own_format(app: Application
     http.assert_sent(|request: &Request| {
         request.url().contains("hooks.example.com") && request.data()["event"] == "test"
     });
-    mail.assert_sent_where::<laravel::mail::Message>(|sent| {
-        sent.has_to("ops@example.com") && sent.subject() == "Test notification"
+    mail.assert_sent_where::<AlertMail>(|sent| {
+        sent.has_to("ops@example.com")
+            && sent.subject() == "Test notification"
+            && sent
+                .text()
+                .is_some_and(|text| text.contains("uppybase can reach this channel"))
+            && sent
+                .html()
+                .is_some_and(|html| html.contains("Test notification") && html.contains("Sent at"))
+    });
+    http.assert_sent(|request: &Request| {
+        request.url().contains("hooks.example.com") && request.data().get("checks").is_none()
+    });
+
+    Ok(())
+}
+
+async fn email_alert(app: &Application, monitor: &Monitor, incident: &Incident) -> laravel::Result<()> {
+    let channel = NotificationChannel::factory()
+        .sending_to(ChannelConfig::Email {
+            to: "ops@example.com".into(),
+        })
+        .create()
+        .await?;
+
+    app.job(SendAlert {
+        channel_id: channel.id,
+        alert: Alert::for_incident(monitor, incident)?,
+    })
+    .await
+    .assert_succeeded();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_down_email_shows_the_cause_and_escapes_monitor_input(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let monitor = create!(Monitor::factory() {
+        name: "<script>alert(1)</script>",
+        status: MonitorStatus::Down,
+    })
+    .await?;
+    let incident = create!(Incident {
+        monitor: &monitor,
+        cause: "Expected <200>, got 503",
+        started_at: laravel::now(),
+    })
+    .await?;
+
+    email_alert(&app, &monitor, &incident).await?;
+
+    mail.assert_sent_where::<AlertMail>(|sent| {
+        let html = sent.html().unwrap_or_default();
+
+        sent.subject() == "<script>alert(1)</script> is down"
+            && sent.text().is_some_and(|text| text.contains("Expected <200>, got 503"))
+            && !html.contains("<script>")
+            && html.contains("&lt;script&gt;alert(1)&lt;/script&gt; is down")
+            && html.contains("Expected &lt;200&gt;, got 503")
+            && html.contains("HTTP https://example.com/health")
+            && html.contains("Down since")
+            && html.contains(&format!("/monitors/{}", monitor.id))
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_recovery_email_shows_how_long_the_monitor_was_down(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let monitor = create!(Monitor::factory() { name: "API", status: MonitorStatus::Up }).await?;
+    let incident = create!(Incident {
+        monitor: &monitor,
+        started_at: laravel::now().minus(125.minutes()),
+        resolved_at: laravel::now(),
+    })
+    .await?;
+
+    email_alert(&app, &monitor, &incident).await?;
+
+    mail.assert_sent_where::<AlertMail>(|sent| {
+        let html = sent.html().unwrap_or_default();
+
+        sent.subject() == "API is up again"
+            && sent.text().is_some_and(|text| text.contains("Recovered after 2h 5m."))
+            && html.contains("API recovered after 2h 5m of downtime.")
+            && html.contains("Recovered at")
+            && html.contains(&format!("/monitors/{}", monitor.id))
     });
 
     Ok(())
