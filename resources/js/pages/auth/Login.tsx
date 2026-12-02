@@ -1,4 +1,4 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, usePage } from '@inertiajs/react';
 
 import { Field } from '@/components/field';
 import { Button } from '@/components/ui/button';
@@ -8,9 +8,19 @@ import { AuthLayout } from '@/layouts/auth-layout';
 import { t } from '@/lib/i18n';
 
 export default function Login() {
+    const expired = (usePage().flash as { twoFactorExpired?: boolean } | undefined)?.twoFactorExpired === true;
+
     return (
         <AuthLayout title={t('auth.login.title')} description={t('auth.login.description')}>
             <Head title={t('auth.login.title')} />
+            {expired && (
+                <p
+                    role="status"
+                    className="mb-5 rounded-md border bg-surface-raised px-3 py-2 text-sm text-muted-foreground"
+                >
+                    {t('security.challenge.expired')}
+                </p>
+            )}
             <Form action="/login" method="post" resetOnError={['password']} className="grid gap-5">
                 {({ errors, processing }) => (
                     <>

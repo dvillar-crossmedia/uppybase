@@ -5,6 +5,8 @@ export interface AuthUser {
     name: string;
     email: string;
     role: Role;
+    /** Only on the Team page; whether two-factor authentication is on. */
+    two_factor_confirmed_at?: string | null;
 }
 
 export interface Invitation {
