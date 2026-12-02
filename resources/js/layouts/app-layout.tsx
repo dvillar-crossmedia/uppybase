@@ -17,7 +17,7 @@ import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { SharedProps } from '@/types';
 
-const navigation = [{ href: '/', label: t('nav.monitors') }];
+const navigation = [{ href: '/', label: t('nav.monitors'), section: '/monitors' }];
 
 export function AppLayout({ children }: { children: ReactNode }) {
     const { url } = usePage();
@@ -35,10 +35,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
                             <Link
                                 key={item.href}
                                 href={item.href}
-                                aria-current={url === item.href ? 'page' : undefined}
+                                aria-current={isCurrent(url, item) ? 'page' : undefined}
                                 className={cn(
                                     'rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-                                    url === item.href && 'bg-accent text-foreground',
+                                    isCurrent(url, item) && 'bg-accent text-foreground',
                                 )}
                             >
                                 {item.label}
@@ -56,6 +56,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
         </div>
     );
+}
+
+function isCurrent(url: string, item: { href: string; section: string }) {
+    return url === item.href || url.startsWith(item.section);
 }
 
 function AccountMenu() {

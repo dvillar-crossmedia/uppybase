@@ -1,9 +1,14 @@
 use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
+use laravel::prelude::*;
 use laravel::time::Timestamp;
+use laravel::validation::invalid;
 use serde::Serialize;
+use serde_json::{Value, json};
 
 use crate::actions::uptime::{self, Bucket};
-use crate::models::{Monitor, MonitorStatus};
+use crate::http::handlers::heartbeats;
+use crate::models::{DnsRecordType, JsonAssertion, Monitor, MonitorStatus, Probe, ProbeKind};
 
 const BUCKET_SECONDS: i64 = 30 * 60;
 const BUCKETS: i64 = 48;
@@ -12,7 +17,7 @@ const BUCKETS: i64 = 48;
 struct MonitorSummary {
     id: i64,
     name: String,
-    kind: &'static str,
+    kind: ProbeKind,
     target: Option<String>,
     status: MonitorStatus,
     paused: bool,
@@ -38,6 +43,252 @@ pub async fn index() -> laravel::Result<Page> {
         .collect();
 
     Ok(inertia::render("monitors/Index", props! { monitors }))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct MonitorForm {
+    #[validate(required, max_length(255))]
+    name: String,
+    kind: ProbeKind,
+    #[validate(required, between(20, 86400))]
+    interval_seconds: i32,
+    #[validate(required, between(1, 60))]
+    timeout_seconds: i32,
+    #[serde(default)]
+    #[validate(between(0, 10))]
+    retries: i32,
+
+    #[validate(url, max_length(2048))]
+    url: Option<String>,
+    #[validate(between(100, 599))]
+    expected_status: Option<u16>,
+    #[validate(max_length(255))]
+    keyword: Option<String>,
+    #[validate(max_length(255), required_with(json_equals))]
+    json_path: Option<String>,
+    #[validate(max_length(255), required_with(json_path))]
+    json_equals: Option<String>,
+    #[validate(max_length(255))]
+    host: Option<String>,
+    #[validate(between(1, 65535))]
+    port: Option<u16>,
+    record_type: Option<DnsRecordType>,
+    #[validate(max_length(255))]
+    expected: Option<String>,
+    #[validate(between(0, 365))]
+    min_days_remaining: Option<i64>,
+}
+
+pub async fn create() -> Page {
+    inertia::render(
+        "monitors/Create",
+        props! {
+            monitor => json!({
+                "name": "",
+                "kind": "http",
+                "interval_seconds": 60,
+                "timeout_seconds": 10,
+                "retries": 0,
+            }),
+        },
+    )
+}
+
+pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
+    let probe = form.probe()?;
+    let push_token = (probe == Probe::Push).then(|| laravel::str::random(32));
+    let next_check_at = form.first_deadline(&probe);
+
+    let monitor = create!(Monitor {
+        name: &form.name,
+        probe,
+        interval_seconds: form.interval_seconds,
+        timeout_seconds: form.timeout_seconds,
+        retries: form.retries,
+        push_token,
+        next_check_at,
+    })
+    .await?;
+
+    // A new push monitor lands on its edit page, the only place that shows the heartbeat URL...
+    if monitor.probe == Probe::Push {
+        return Ok(redirect!(edit, &monitor));
+    }
+
+    Ok(redirect!(index))
+}
+
+pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
+    let push_url = match &monitor.push_token {
+        Some(token) if monitor.probe == Probe::Push => Some(route!(heartbeats::store, token)?),
+        _ => None,
+    };
+
+    Ok(inertia::render(
+        "monitors/Edit",
+        props! {
+            monitor => form_values(&monitor),
+            paused => monitor.paused,
+            pushUrl => push_url,
+        },
+    ))
+}
+
+pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
+    let probe = form.probe()?;
+    let push_token = match (&probe, monitor.push_token.take()) {
+        (Probe::Push, None) => Some(laravel::str::random(32)),
+        (_, existing) => existing,
+    };
+    let next_check_at = form.first_deadline(&probe);
+
+    update!(monitor {
+        name: &form.name,
+        probe,
+        interval_seconds: form.interval_seconds,
+        timeout_seconds: form.timeout_seconds,
+        retries: form.retries,
+        push_token,
+        next_check_at,
+    })
+    .await?;
+
+    Ok(redirect!(index))
+}
+
+pub async fn destroy(monitor: Monitor) -> laravel::Result<Redirect> {
+    monitor.delete().await?;
+
+    Ok(redirect!(index))
+}
+
+impl MonitorForm {
+    fn probe(&self) -> laravel::Result<Probe> {
+        if self.timeout_seconds >= self.interval_seconds {
+            invalid!(timeout_seconds => "The timeout must be shorter than the interval.");
+        }
+
+        let probe = match self.kind {
+            ProbeKind::Http => Probe::Http {
+                url: self.required_url()?,
+                expected_status: self.expected_status,
+                keyword: self.keyword.clone(),
+                json: self
+                    .json_path
+                    .clone()
+                    .zip(self.json_equals.clone())
+                    .map(|(path, equals)| JsonAssertion { path, equals }),
+            },
+            ProbeKind::Tcp => {
+                let Some(port) = self.port else {
+                    invalid!(port => "The port field is required.");
+                };
+
+                Probe::Tcp {
+                    host: self.required_host()?,
+                    port,
+                }
+            }
+            ProbeKind::Ping => Probe::Ping {
+                host: self.required_host()?,
+            },
+            ProbeKind::Dns => {
+                let Some(record_type) = self.record_type else {
+                    invalid!(record_type => "The record type field is required.");
+                };
+
+                Probe::Dns {
+                    hostname: self.required_host()?,
+                    record_type,
+                    expected: self.expected.clone(),
+                }
+            }
+            ProbeKind::Certificate => Probe::Certificate {
+                host: self.required_host()?,
+                port: self.port.unwrap_or(443),
+                min_days_remaining: self.min_days_remaining.unwrap_or(14),
+            },
+            ProbeKind::Push => Probe::Push,
+        };
+
+        Ok(probe)
+    }
+
+    fn required_url(&self) -> laravel::Result<String> {
+        match &self.url {
+            Some(url) => Ok(url.clone()),
+            None => invalid!(url => "The URL field is required."),
+        }
+    }
+
+    fn required_host(&self) -> laravel::Result<String> {
+        match &self.host {
+            Some(host) => Ok(host.clone()),
+            None => invalid!(host => "The host field is required."),
+        }
+    }
+
+    // A push monitor gets one full interval plus its grace period before silence counts as down...
+    fn first_deadline(&self, probe: &Probe) -> Timestamp {
+        let now = laravel::now();
+
+        match probe {
+            Probe::Push => now
+                .plus((self.interval_seconds + self.timeout_seconds).seconds())
+                .timestamp(),
+            _ => now.timestamp(),
+        }
+    }
+}
+
+fn form_values(monitor: &Monitor) -> Value {
+    let mut values = json!({
+        "id": monitor.id,
+        "name": monitor.name,
+        "kind": monitor.probe.kind(),
+        "interval_seconds": monitor.interval_seconds,
+        "timeout_seconds": monitor.timeout_seconds,
+        "retries": monitor.retries,
+    });
+
+    let probe = match &monitor.probe {
+        Probe::Http {
+            url,
+            expected_status,
+            keyword,
+            json,
+        } => json!({
+            "url": url,
+            "expected_status": expected_status,
+            "keyword": keyword,
+            "json_path": json.as_ref().map(|assertion| &assertion.path),
+            "json_equals": json.as_ref().map(|assertion| &assertion.equals),
+        }),
+        Probe::Tcp { host, port } => json!({ "host": host, "port": port }),
+        Probe::Ping { host } => json!({ "host": host }),
+        Probe::Dns {
+            hostname,
+            record_type,
+            expected,
+        } => {
+            json!({ "host": hostname, "record_type": record_type, "expected": expected })
+        }
+        Probe::Certificate {
+            host,
+            port,
+            min_days_remaining,
+        } => {
+            json!({ "host": host, "port": port, "min_days_remaining": min_days_remaining })
+        }
+        Probe::Push => json!({}),
+    };
+
+    if let (Some(values), Value::Object(probe)) = (values.as_object_mut(), probe) {
+        values.extend(probe);
+    }
+
+    values
 }
 
 fn summarize(monitor: &Monitor, buckets: Vec<Bucket>) -> MonitorSummary {

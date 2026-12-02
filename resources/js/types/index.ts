@@ -35,3 +35,25 @@ export interface MonitorSummary {
     avg_response_ms: number | null;
     buckets: Bucket[];
 }
+
+export type DnsRecordType = 'A' | 'AAAA' | 'CNAME' | 'MX' | 'NS' | 'TXT';
+
+/** The flat shape the monitor form sends; fields that don't apply to the chosen kind stay empty. */
+export interface MonitorFormData {
+    id?: number;
+    name: string;
+    kind: MonitorKind;
+    interval_seconds: number | '';
+    timeout_seconds: number | '';
+    retries: number | '';
+    url?: string | null;
+    expected_status?: number | '' | null;
+    keyword?: string | null;
+    json_path?: string | null;
+    json_equals?: string | null;
+    host?: string | null;
+    port?: number | '' | null;
+    record_type?: DnsRecordType | null;
+    expected?: string | null;
+    min_days_remaining?: number | '' | null;
+}

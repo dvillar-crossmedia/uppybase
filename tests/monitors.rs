@@ -1,4 +1,4 @@
-use app::models::{CheckResult, Monitor, MonitorStatus, User};
+use app::models::{CheckResult, DnsRecordType, JsonAssertion, Monitor, MonitorStatus, Probe, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -64,6 +64,244 @@ async fn a_monitor_without_results_still_has_empty_buckets(app: Application) -> 
         .equals("monitors.0.target", json!(null))
         .has_count("monitors.0.buckets", 48)
         .equals("monitors.0.buckets.47.checks", 0);
+
+    Ok(())
+}
+
+fn http_form() -> serde_json::Value {
+    json!({
+        "name": "API",
+        "kind": "http",
+        "interval_seconds": 60,
+        "timeout_seconds": 10,
+        "retries": 2,
+        "url": "https://example.com/health",
+        "expected_status": 200,
+        "keyword": "",
+        "json_path": "status",
+        "json_equals": "ok",
+    })
+}
+
+#[laravel::test]
+async fn guests_cannot_create_monitors(app: Application) -> laravel::Result<()> {
+    User::factory().create().await?;
+
+    app.post("/monitors").json(http_form()).await.assert_unauthorized();
+    app.assert_database_count("monitors", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_http_monitor_can_be_created(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let user = User::factory().create().await?;
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .json(http_form())
+        .await
+        .assert_redirect_to("/");
+
+    let monitor = Monitor::query().first_or_fail().await?;
+    assert_eq!(monitor.name, "API");
+    assert_eq!(monitor.retries, 2);
+    assert_eq!(monitor.status, MonitorStatus::Pending);
+    assert_eq!(monitor.next_check_at, laravel::now().timestamp());
+    assert_eq!(
+        monitor.probe,
+        Probe::Http {
+            url: "https://example.com/health".into(),
+            expected_status: Some(200),
+            keyword: None,
+            json: Some(JsonAssertion {
+                path: "status".into(),
+                equals: "ok".into()
+            }),
+        }
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn every_probe_kind_can_be_created(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let base = json!({ "interval_seconds": 60, "timeout_seconds": 10 });
+    let forms = [
+        json!({ "name": "tcp", "kind": "tcp", "host": "db.internal", "port": 5432 }),
+        json!({ "name": "ping", "kind": "ping", "host": "10.0.0.1" }),
+        json!({ "name": "dns", "kind": "dns", "host": "example.com", "record_type": "MX" }),
+        json!({ "name": "certificate", "kind": "certificate", "host": "example.com" }),
+        json!({ "name": "push", "kind": "push" }),
+    ];
+
+    for mut form in forms {
+        form.as_object_mut().unwrap().extend(base.as_object().unwrap().clone());
+        app.post("/monitors")
+            .acting_as(&user)
+            .json(form)
+            .await
+            .assert_redirect();
+    }
+
+    let probe = async |name: &str| -> laravel::Result<Monitor> {
+        Monitor::query().filter(Monitor::name.eq(name)).first_or_fail().await
+    };
+
+    assert_eq!(
+        probe("tcp").await?.probe,
+        Probe::Tcp {
+            host: "db.internal".into(),
+            port: 5432
+        }
+    );
+    assert_eq!(
+        probe("ping").await?.probe,
+        Probe::Ping {
+            host: "10.0.0.1".into()
+        }
+    );
+    assert_eq!(
+        probe("dns").await?.probe,
+        Probe::Dns {
+            hostname: "example.com".into(),
+            record_type: DnsRecordType::Mx,
+            expected: None
+        }
+    );
+    assert_eq!(
+        probe("certificate").await?.probe,
+        Probe::Certificate {
+            host: "example.com".into(),
+            port: 443,
+            min_days_remaining: 14
+        }
+    );
+
+    let push = probe("push").await?;
+    assert_eq!(push.probe, Probe::Push);
+    assert!(push.push_token.is_some_and(|token| token.len() == 32));
+    assert!(push.next_check_at > laravel::now().timestamp());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn invalid_monitors_are_rejected(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let with = |changes: serde_json::Value| {
+        let mut form = http_form();
+        form.as_object_mut()
+            .unwrap()
+            .extend(changes.as_object().unwrap().clone());
+        form
+    };
+
+    let cases = [
+        (with(json!({ "url": "" })), "url"),
+        (with(json!({ "url": "not a url" })), "url"),
+        (with(json!({ "interval_seconds": 5 })), "interval_seconds"),
+        (with(json!({ "timeout_seconds": 60 })), "timeout_seconds"),
+        (with(json!({ "json_equals": "" })), "json_equals"),
+        (
+            with(json!({ "kind": "tcp", "host": "db.internal", "port": "" })),
+            "port",
+        ),
+        (with(json!({ "kind": "ping", "host": "" })), "host"),
+        (with(json!({ "kind": "dns", "host": "example.com" })), "record_type"),
+        (with(json!({ "kind": "carrier-pigeon" })), "kind"),
+    ];
+
+    for (form, field) in cases {
+        app.post("/monitors")
+            .acting_as(&user)
+            .json(form)
+            .await
+            .assert_invalid(&[field]);
+    }
+
+    app.assert_database_count("monitors", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_edit_page_prefills_the_form(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let monitor = create!(Monitor::factory().push() { name: "Backup" }).await?;
+    let token = monitor.push_token.clone().unwrap();
+
+    app.get(format!("/monitors/{}/edit", monitor.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("monitors/Edit")
+        .equals("monitor.name", "Backup")
+        .equals("monitor.kind", "push")
+        .equals("paused", false)
+        .satisfies("pushUrl", move |url: String| {
+            url.ends_with(&format!("/api/push/{token}"))
+        });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_monitor_can_be_updated(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let monitor = Monitor::factory().create().await?;
+
+    app.put(format!("/monitors/{}", monitor.id))
+        .acting_as(&user)
+        .json(json!({
+            "name": "Database",
+            "kind": "tcp",
+            "interval_seconds": 30,
+            "timeout_seconds": 5,
+            "host": "db.internal",
+            "port": 5432,
+        }))
+        .await
+        .assert_redirect_to("/");
+
+    let monitor = Monitor::find_or_fail(monitor.id).await?;
+    assert_eq!(monitor.name, "Database");
+    assert_eq!(monitor.interval_seconds, 30);
+    assert_eq!(
+        monitor.probe,
+        Probe::Tcp {
+            host: "db.internal".into(),
+            port: 5432
+        }
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_monitor_can_be_paused_resumed_and_deleted(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let monitor = Monitor::factory().create().await?;
+    create!(CheckResult::factory() { monitor: &monitor }).await?;
+    let url = format!("/monitors/{}", monitor.id);
+
+    app.post(format!("{url}/pause"))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+    assert!(Monitor::find_or_fail(monitor.id).await?.paused);
+
+    app.delete(format!("{url}/pause"))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+    assert!(!Monitor::find_or_fail(monitor.id).await?.paused);
+
+    app.delete(&url).acting_as(&user).await.assert_redirect_to("/");
+    app.assert_database_count("monitors", 0).await;
+    app.assert_database_count("check_results", 0).await;
 
     Ok(())
 }

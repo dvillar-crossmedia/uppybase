@@ -64,6 +64,74 @@
             "checks": "Checks: {count}",
             "failed": "Failed: {count}",
             "average": "Average: {duration}"
+        },
+        "new": "New monitor",
+        "back": "Monitors",
+        "create": {
+            "title": "New monitor",
+            "submit": "Create monitor"
+        },
+        "edit": {
+            "title": "Edit monitor",
+            "submit": "Save changes"
+        },
+        "cancel": "Cancel",
+        "kindDescription": {
+            "http": "A website or API endpoint",
+            "tcp": "A port on a host",
+            "ping": "Reachability over ICMP",
+            "dns": "Records of a domain",
+            "certificate": "Expiry of a TLS certificate",
+            "push": "The service reports in itself"
+        },
+        "form": {
+            "what": "What to monitor",
+            "schedule": "Schedule",
+            "assertions": "Assertions",
+            "assertionsHint": "Optional checks on the response. The monitor is down when one fails.",
+            "name": "Name",
+            "namePlaceholder": "Production API",
+            "url": "URL",
+            "host": "Host",
+            "hostname": "Domain",
+            "port": "Port",
+            "recordType": "Record type",
+            "expected": "Expected value",
+            "expectedHint": "Leave empty to accept any record.",
+            "minDaysRemaining": "Warn when expiring within",
+            "days": "days",
+            "expectedStatus": "Expected status",
+            "expectedStatusHint": "Leave empty to accept any 2xx status.",
+            "keyword": "Keyword",
+            "keywordHint": "Text that must appear in the response body.",
+            "jsonPath": "JSON path",
+            "jsonPathHint": "For example services.database.status",
+            "jsonEquals": "Must equal",
+            "interval": "Check every",
+            "timeout": "Time out after",
+            "seconds": "seconds",
+            "retries": "Retries",
+            "retriesHint": "Failed checks tolerated before the monitor is marked down.",
+            "pushHint": "After saving you get a URL. Call it on every successful run; the monitor goes down when it stays silent for longer than the interval plus the timeout.",
+            "pushInterval": "Expect a heartbeat every",
+            "pushTimeout": "Grace period"
+        },
+        "push": {
+            "title": "Heartbeat URL",
+            "description": "Send a POST request to this URL after every successful run.",
+            "copy": "Copy",
+            "copied": "Copied"
+        },
+        "danger": {
+            "pause": "Pause monitor",
+            "pauseDescription": "Stop checking without losing history.",
+            "resume": "Resume monitor",
+            "resumeDescription": "This monitor is paused and is not being checked.",
+            "delete": "Delete monitor",
+            "deleteDescription": "Remove this monitor and all of its history.",
+            "confirmTitle": "Delete {name}?",
+            "confirmDescription": "This removes the monitor and its check history. This cannot be undone.",
+            "confirm": "Delete"
         }
     }
 }

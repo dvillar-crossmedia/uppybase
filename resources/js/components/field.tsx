@@ -14,7 +14,7 @@ export function Field({ name, label, hint, error, ...input }: Props) {
     const describedBy = error ? `${name}-error` : hint ? `${name}-hint` : undefined;
 
     return (
-        <div className="grid gap-2">
+        <div className="grid content-start gap-2">
             <Label htmlFor={name}>{label}</Label>
             <Input id={name} name={name} aria-invalid={Boolean(error)} aria-describedby={describedBy} {...input} />
             {error ? (

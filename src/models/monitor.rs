@@ -80,15 +80,26 @@ pub enum Probe {
     Push,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum ProbeKind {
+    Http,
+    Tcp,
+    Ping,
+    Dns,
+    Certificate,
+    Push,
+}
+
 impl Probe {
-    pub fn kind(&self) -> &'static str {
+    pub fn kind(&self) -> ProbeKind {
         match self {
-            Probe::Http { .. } => "http",
-            Probe::Tcp { .. } => "tcp",
-            Probe::Ping { .. } => "ping",
-            Probe::Dns { .. } => "dns",
-            Probe::Certificate { .. } => "certificate",
-            Probe::Push => "push",
+            Probe::Http { .. } => ProbeKind::Http,
+            Probe::Tcp { .. } => ProbeKind::Tcp,
+            Probe::Ping { .. } => ProbeKind::Ping,
+            Probe::Dns { .. } => ProbeKind::Dns,
+            Probe::Certificate { .. } => ProbeKind::Certificate,
+            Probe::Push => ProbeKind::Push,
         }
     }
 
@@ -113,7 +124,7 @@ pub struct JsonAssertion {
     pub equals: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum DnsRecordType {
     A,

@@ -1,8 +1,9 @@
-import { Head } from '@inertiajs/react';
-import { Activity } from 'lucide-react';
+import { Head, Link } from '@inertiajs/react';
+import { Activity, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { StatusDot, type DisplayStatus } from '@/components/status-dot';
+import { Button } from '@/components/ui/button';
 import { UptimeBar } from '@/components/uptime-bar';
 import { useLive } from '@/hooks/use-live';
 import { AppLayout } from '@/layouts/app-layout';
@@ -25,7 +26,10 @@ export default function Index({ monitors }: Props) {
 
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <h1 className="text-2xl font-semibold tracking-tight">{t('monitors.title')}</h1>
-                {monitors.length > 0 && <StatusCounts monitors={monitors} />}
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                    {monitors.length > 0 && <StatusCounts monitors={monitors} />}
+                    <NewMonitorButton />
+                </div>
             </div>
 
             {monitors.length === 0 ? (
@@ -64,7 +68,12 @@ function MonitorRow({ monitor }: { monitor: MonitorSummary }) {
                 <StatusDot status={status} />
                 <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                        <span className="truncate font-medium">{monitor.name}</span>
+                        <Link
+                            href={`/monitors/${monitor.id}/edit`}
+                            className="truncate rounded-sm font-medium outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        >
+                            {monitor.name}
+                        </Link>
                         <span className="sr-only">{t(`monitors.status.${status}`)}</span>
                         {status === 'paused' && (
                             <span className="rounded-full border px-1.5 text-[11px] text-muted-foreground">
@@ -123,6 +132,16 @@ function EmptyState() {
             <h2 className="font-medium">{t('monitors.empty.title')}</h2>
             <p className="max-w-sm text-sm text-muted-foreground">{t('monitors.empty.description')}</p>
         </div>
+    );
+}
+
+function NewMonitorButton() {
+    return (
+        <Button asChild size="sm">
+            <Link href="/monitors/create">
+                <Plus /> {t('monitors.new')}
+            </Link>
+        </Button>
     );
 }
 
