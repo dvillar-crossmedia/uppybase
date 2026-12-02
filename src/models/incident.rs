@@ -12,6 +12,9 @@ pub struct Incident {
     pub cause: Option<String>,
     pub started_at: Timestamp,
     pub resolved_at: Option<Timestamp>,
+    /// When the alert was last repeated because the monitor was still down.
+    #[serde(skip)]
+    pub reminded_at: Option<Timestamp>,
 
     #[belongs_to]
     pub monitor: BelongsTo<Monitor>,

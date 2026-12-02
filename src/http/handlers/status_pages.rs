@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use crate::actions::status_pages::{self as status_page_actions, StatusPageSettings};
 use crate::http::middleware::host_of;
 use crate::http::toast;
-use crate::models::{Monitor, StatusPage};
+use crate::models::{Announcement, Monitor, StatusPage};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -81,6 +81,13 @@ pub async fn edit(status_page: StatusPage) -> laravel::Result<Page> {
         .iter()
         .map(|monitor| monitor.id)
         .collect();
+    let announcements = status_page
+        .announcements()
+        .order_by(Announcement::created_at.desc())
+        .order_by(Announcement::id.desc())
+        .limit(50)
+        .get()
+        .await?;
 
     Ok(inertia::render(
         "status-pages/Edit",
@@ -96,6 +103,7 @@ pub async fn edit(status_page: StatusPage) -> laravel::Result<Page> {
             }),
             monitors => monitor_options().await?,
             app_host => host_of(&laravel::config().app.url),
+            announcements,
         },
     ))
 }

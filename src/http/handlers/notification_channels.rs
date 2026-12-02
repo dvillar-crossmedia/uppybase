@@ -24,6 +24,12 @@ pub struct ChannelForm {
     bot_token: Option<String>,
     #[validate(max_length(255))]
     chat_id: Option<String>,
+    #[validate(max_length(64), regex(r"\A[A-Za-z0-9_-]+\z").message("A topic holds letters, digits, dashes and underscores."))]
+    topic: Option<String>,
+    #[validate(max_length(255))]
+    access_token: Option<String>,
+    #[validate(max_length(255))]
+    routing_key: Option<String>,
 }
 
 pub async fn index() -> laravel::Result<Page> {
@@ -82,6 +88,9 @@ impl ChannelForm {
                 url: self.url,
                 bot_token: self.bot_token,
                 chat_id: self.chat_id,
+                topic: self.topic,
+                access_token: self.access_token,
+                routing_key: self.routing_key,
             }),
         }
     }

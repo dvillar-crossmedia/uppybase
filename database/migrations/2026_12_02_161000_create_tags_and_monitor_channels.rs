@@ -18,13 +18,6 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         })
         .await?;
 
-    // Existing monitors keep alerting every channel, as they did before the choice existed...
-    tx.schema()
-        .alter("monitors", |table| {
-            table.boolean("alert_all_channels").default(true);
-        })
-        .await?;
-
     tx.schema()
         .create("monitor_notification_channel", |table| {
             table.foreign_uuid("monitor_id").constrained().cascade_on_delete();

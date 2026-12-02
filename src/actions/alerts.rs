@@ -1,6 +1,7 @@
 use laravel::http::client;
 use laravel::mail;
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -12,7 +13,7 @@ use crate::models::{ChannelConfig, Incident, Monitor, MonitorStatus, Notificatio
 /// What a channel is told, already worded so every channel says the same thing.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Alert {
-    /// `monitor.down`, `monitor.up` or `test`.
+    /// `monitor.down`, `monitor.still_down`, `monitor.up` or `test`.
     pub event: String,
     pub title: String,
     pub body: String,
@@ -25,6 +26,9 @@ pub struct Alert {
     /// How long the monitor was down, on a recovery. Only the email shows it.
     #[serde(default)]
     pub downtime: Option<String>,
+    /// Ties a down alert, its reminders and its recovery together for channels that track incidents themselves.
+    #[serde(default)]
+    pub incident_id: Option<Uuid>,
 }
 
 impl Alert {
@@ -55,6 +59,25 @@ impl Alert {
             occurred_at: incident.resolved_at.unwrap_or(incident.started_at),
             checks: Some(checks(&monitor.probe)),
             downtime,
+            incident_id: Some(incident.id),
+        })
+    }
+
+    /// Repeats a down alert for a monitor that has not recovered since.
+    pub fn reminder(monitor: &Monitor, incident: &Incident) -> laravel::Result<Self> {
+        let now = laravel::now().timestamp();
+        let cause = incident.cause.as_deref().unwrap_or("No details");
+
+        Ok(Self {
+            event: "monitor.still_down".into(),
+            title: format!("{} is still down", monitor.name),
+            body: format!("Down for {}. {cause}", downtime(incident.started_at, now)),
+            url: Some(route!(monitors::show, monitor)?),
+            monitor: Some(monitor.name.clone()),
+            occurred_at: now,
+            checks: Some(checks(&monitor.probe)),
+            downtime: None,
+            incident_id: Some(incident.id),
         })
     }
 
@@ -68,11 +91,16 @@ impl Alert {
             occurred_at: laravel::now().timestamp(),
             checks: None,
             downtime: None,
+            incident_id: None,
         }
     }
 
     fn is_down(&self) -> bool {
-        self.event == "monitor.down"
+        self.event == "monitor.down" || self.event == "monitor.still_down"
+    }
+
+    fn is_recovery(&self) -> bool {
+        self.event == "monitor.up"
     }
 
     pub fn text(&self) -> String {
@@ -115,6 +143,34 @@ pub async fn deliver(channel: &NotificationChannel, alert: &Alert) -> laravel::R
             )
             .await?;
         }
+        ChannelConfig::Teams { webhook_url } => post(webhook_url, teams_card(alert)).await?,
+        ChannelConfig::Ntfy {
+            url,
+            topic,
+            access_token,
+        } => {
+            let request = client::post(url).json(json!({
+                "topic": topic,
+                "title": alert.title,
+                "message": alert.body,
+                "click": alert.url,
+                "priority": if alert.is_down() { 5 } else { 3 },
+                "tags": [if alert.is_down() { "red_circle" } else { "green_circle" }],
+            }));
+            let request = match access_token {
+                Some(token) => request.token(token),
+                None => request,
+            };
+
+            request.timeout(10.seconds()).ensure_successful().await?;
+        }
+        ChannelConfig::Pagerduty { routing_key } => {
+            post(
+                "https://events.pagerduty.com/v2/enqueue",
+                pagerduty_event(routing_key, alert),
+            )
+            .await?;
+        }
         ChannelConfig::Webhook { url } => {
             post(
                 url,
@@ -144,9 +200,70 @@ async fn post(url: &str, body: serde_json::Value) -> laravel::Result<()> {
     Ok(())
 }
 
+fn teams_card(alert: &Alert) -> serde_json::Value {
+    let color = match (alert.is_down(), alert.is_recovery()) {
+        (true, _) => "attention",
+        (_, true) => "good",
+        _ => "default",
+    };
+    let actions: Vec<serde_json::Value> = alert
+        .url
+        .iter()
+        .map(|url| json!({ "type": "Action.OpenUrl", "title": "Open monitor", "url": url }))
+        .collect();
+
+    json!({
+        "type": "message",
+        "attachments": [{
+            "contentType": "application/vnd.microsoft.card.adaptive",
+            "content": {
+                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "type": "AdaptiveCard",
+                "version": "1.4",
+                "body": [
+                    { "type": "TextBlock", "text": alert.title, "weight": "bolder", "size": "medium", "color": color, "wrap": true },
+                    { "type": "TextBlock", "text": alert.body, "wrap": true },
+                ],
+                "actions": actions,
+            },
+        }],
+    })
+}
+
+// One dedup key per incident lets the recovery resolve the page the down alert opened, and reminders add to it...
+fn pagerduty_event(routing_key: &str, alert: &Alert) -> serde_json::Value {
+    let dedup_key = match alert.incident_id {
+        Some(id) => format!("uppybase-{id}"),
+        None => "uppybase-test".into(),
+    };
+
+    if alert.is_recovery() {
+        return json!({ "routing_key": routing_key, "event_action": "resolve", "dedup_key": dedup_key });
+    }
+
+    let links: Vec<serde_json::Value> = alert
+        .url
+        .iter()
+        .map(|url| json!({ "href": url, "text": "Open monitor" }))
+        .collect();
+
+    json!({
+        "routing_key": routing_key,
+        "event_action": "trigger",
+        "dedup_key": dedup_key,
+        "payload": {
+            "summary": format!("{}: {}", alert.title, alert.body),
+            "source": alert.monitor.as_deref().unwrap_or("uppybase"),
+            "severity": if alert.is_down() { "critical" } else { "info" },
+            "timestamp": alert.occurred_at,
+        },
+        "links": links,
+    })
+}
+
 fn checks(probe: &Probe) -> String {
     let kind = match probe {
-        Probe::Http { .. } => "HTTP",
+        Probe::Http(_) => "HTTP",
         Probe::Tcp { .. } => "TCP",
         Probe::Ping { .. } => "Ping",
         Probe::Dns { .. } => "DNS",

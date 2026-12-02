@@ -1,5 +1,5 @@
 import { Link, useForm } from '@inertiajs/react';
-import { Cable, Globe, HeartPulse, Radar, ShieldCheck, Signpost, type LucideIcon } from 'lucide-react';
+import { Cable, Globe, HeartPulse, Plus, Radar, ShieldCheck, Signpost, X, type LucideIcon } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
 
 import { AlertChannelPicker } from '@/components/alert-channel-picker';
@@ -9,12 +9,24 @@ import { NamePicker } from '@/components/name-picker';
 import { Section } from '@/components/section';
 import { Segmented } from '@/components/segmented';
 import { TagInput } from '@/components/tag-input';
+import { TextAreaField } from '@/components/text-area-field';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { keepErrorsInView } from '@/lib/form';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import type { Channel, DnsRecordType, MonitorEnvironment, MonitorFormData, MonitorGroup, MonitorKind } from '@/types';
+import type {
+    Channel,
+    DnsRecordType,
+    HttpAuthType,
+    HttpHeader,
+    HttpMethod,
+    MonitorEnvironment,
+    MonitorFormData,
+    MonitorGroup,
+    MonitorKind,
+} from '@/types';
 import type { Tag } from '@/types/tags';
 
 const kinds: { value: MonitorKind; icon: LucideIcon }[] = [
@@ -25,6 +37,10 @@ const kinds: { value: MonitorKind; icon: LucideIcon }[] = [
     { value: 'certificate', icon: ShieldCheck },
     { value: 'push', icon: HeartPulse },
 ];
+
+const methods = (['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).map((value) => ({ value, label: value }));
+
+type AuthChoice = HttpAuthType | 'none';
 
 const recordTypes = (['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT'] as const).map((value) => ({ value, label: value }));
 
@@ -40,7 +56,16 @@ interface Props {
 export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOptions, channels, submitLabel }: Props) {
     const form = useForm<MonitorFormData>({
         url: '',
-        expected_status: '',
+        method: 'GET',
+        headers: [],
+        body: '',
+        auth_type: null,
+        auth_username: '',
+        auth_password: '',
+        auth_token: '',
+        accepted_statuses: '',
+        retry_interval_seconds: '',
+        reminder_minutes: '',
         keyword: '',
         json_path: '',
         json_equals: '',
@@ -53,6 +78,16 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
     });
     const { data, errors } = form;
     const isPush = data.kind === 'push';
+    const headers = data.headers ?? [];
+    const sendsBody = data.method !== 'GET' && data.method !== 'HEAD';
+    const authOptions: { value: AuthChoice; label: string }[] = [
+        { value: 'none', label: t('monitors.form.authNone') },
+        { value: 'basic', label: t('monitors.form.authBasic') },
+        { value: 'bearer', label: t('monitors.form.authBearer') },
+    ];
+    const headerError = Object.entries(errors as Record<string, string | undefined>).find(([key]) =>
+        key.startsWith('headers'),
+    )?.[1];
     const tagError = Object.entries(errors as Record<string, string | undefined>).find(([key]) =>
         key.startsWith('tags'),
     )?.[1];
@@ -73,6 +108,13 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
         error: errors[name],
         onChange: (event: { target: { value: string } }) => form.setData(name, event.target.value),
     });
+
+    function setHeader(index: number, change: Partial<HttpHeader>) {
+        form.setData(
+            'headers',
+            headers.map((header, at) => (at === index ? { ...header, ...change } : header)),
+        );
+    }
 
     const number = (name: keyof MonitorFormData) => ({
         ...text(name),
@@ -232,12 +274,129 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
             </Section>
 
             {data.kind === 'http' && (
-                <Section title={t('monitors.form.assertions')} description={t('monitors.form.assertionsHint')}>
-                    <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
+                <Section title={t('monitors.form.request')} description={t('monitors.form.requestHint')}>
+                    <div className="grid gap-2">
+                        <Label>{t('monitors.form.method')}</Label>
+                        <div>
+                            <Segmented<HttpMethod>
+                                label={t('monitors.form.method')}
+                                value={data.method}
+                                options={methods}
+                                onChange={(value) => form.setData('method', value)}
+                            />
+                        </div>
+                        {errors.method && <p className="text-sm text-destructive">{errors.method}</p>}
+                    </div>
+
+                    <div className="grid gap-2">
+                        <Label>{t('monitors.form.headers')}</Label>
+                        {headers.map((header, index) => (
+                            <div key={index} className="grid grid-cols-[1fr_1fr_auto] gap-2">
+                                <Input
+                                    aria-label={t('monitors.form.headerName')}
+                                    placeholder="X-Api-Key"
+                                    value={header.name}
+                                    onChange={(event) => setHeader(index, { name: event.target.value })}
+                                    className="font-mono"
+                                    autoComplete="off"
+                                />
+                                <Input
+                                    aria-label={t('monitors.form.headerValue')}
+                                    value={header.value ?? ''}
+                                    onChange={(event) => setHeader(index, { value: event.target.value })}
+                                    className="font-mono"
+                                    autoComplete="off"
+                                />
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={t('monitors.form.removeHeader')}
+                                    onClick={() =>
+                                        form.setData(
+                                            'headers',
+                                            headers.filter((_, at) => at !== index),
+                                        )
+                                    }
+                                >
+                                    <X />
+                                </Button>
+                            </div>
+                        ))}
+                        <div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={headers.length >= 20}
+                                onClick={() => form.setData('headers', [...headers, { name: '', value: '' }])}
+                            >
+                                <Plus />
+                                {t('monitors.form.addHeader')}
+                            </Button>
+                        </div>
+                        {headerError && <p className="text-sm text-destructive">{headerError}</p>}
+                    </div>
+
+                    {sendsBody && (
+                        <TextAreaField
+                            name="body"
+                            label={t('monitors.form.body')}
+                            hint={t('monitors.form.bodyHint')}
+                            value={data.body ?? ''}
+                            error={errors.body}
+                            onChange={(event) => form.setData('body', event.target.value)}
+                            className="font-mono"
+                            spellCheck={false}
+                        />
+                    )}
+
+                    <div className="grid gap-2">
+                        <Label>{t('monitors.form.auth')}</Label>
+                        <div>
+                            <Segmented<AuthChoice>
+                                label={t('monitors.form.auth')}
+                                value={data.auth_type ?? 'none'}
+                                options={authOptions}
+                                onChange={(value) => form.setData('auth_type', value === 'none' ? null : value)}
+                            />
+                        </div>
+                    </div>
+                    {data.auth_type === 'basic' && (
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <Field
+                                {...text('auth_username')}
+                                label={t('monitors.form.authUsername')}
+                                autoComplete="off"
+                            />
+                            <Field
+                                {...text('auth_password')}
+                                type="password"
+                                label={t('monitors.form.authPassword')}
+                                autoComplete="new-password"
+                            />
+                        </div>
+                    )}
+                    {data.auth_type === 'bearer' && (
                         <Field
-                            {...number('expected_status')}
-                            label={t('monitors.form.expectedStatus')}
-                            placeholder="2xx"
+                            {...text('auth_token')}
+                            label={t('monitors.form.authToken')}
+                            className="font-mono"
+                            autoComplete="off"
+                        />
+                    )}
+                </Section>
+            )}
+
+            {data.kind === 'http' && (
+                <Section title={t('monitors.form.assertions')} description={t('monitors.form.assertionsHint')}>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field
+                            {...text('accepted_statuses')}
+                            label={t('monitors.form.acceptedStatuses')}
+                            hint={t('monitors.form.acceptedStatusesHint')}
+                            placeholder="200-299"
+                            className="font-mono"
                         />
                         <Field
                             {...text('keyword')}
@@ -275,18 +434,36 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
                     </Suffixed>
                 </div>
                 {!isPush && (
-                    <div className="sm:max-w-[calc(50%-0.5rem)]">
+                    <div className="grid gap-4 sm:grid-cols-2">
                         <Field
                             {...number('retries')}
                             label={t('monitors.form.retries')}
                             hint={t('monitors.form.retriesHint')}
                             min={0}
                         />
+                        <Suffixed suffix={t('monitors.form.seconds')}>
+                            <Field
+                                {...number('retry_interval_seconds')}
+                                label={t('monitors.form.retryInterval')}
+                                hint={t('monitors.form.retryIntervalHint')}
+                                min={10}
+                            />
+                        </Suffixed>
                     </div>
                 )}
             </Section>
 
             <Section title={t('monitors.alerts.title')} description={t('monitors.alerts.description')}>
+                <div className="sm:max-w-[calc(50%-0.5rem)]">
+                    <Suffixed suffix={t('monitors.form.minutes')}>
+                        <Field
+                            {...number('reminder_minutes')}
+                            label={t('monitors.form.reminder')}
+                            hint={t('monitors.form.reminderHint')}
+                            min={1}
+                        />
+                    </Suffixed>
+                </div>
                 <AlertChannelPicker
                     channels={channels}
                     all={data.alert_all_channels}

@@ -1,7 +1,7 @@
 use app::actions::alerts::Alert;
-use app::events::MonitorStatusChanged;
+use app::events::{MonitorStatusChanged, MonitorStillDown};
 use app::jobs::{CheckMonitor, SendAlert};
-use app::listeners::alert_channels;
+use app::listeners::{alert_channels, remind_channels};
 use app::mail::AlertMail;
 use app::models::{ChannelConfig, Incident, Monitor, MonitorStatus, NotificationChannel, User};
 use laravel::http::client::{self, Request};
@@ -418,6 +418,173 @@ async fn a_failing_channel_fails_the_job_so_it_can_retry(app: Application) -> la
     })
     .await
     .assert_failed();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_monitor_that_stays_down_is_announced_again_every_reminder_period(app: Application) -> laravel::Result<()> {
+    let events = event::fake();
+    let _http = client::fake().with("example.com/health", 503);
+    let monitor = create!(Monitor::factory() { status: MonitorStatus::Up, reminder_minutes: Some(30) }).await?;
+    let silent = create!(Monitor::factory() { status: MonitorStatus::Up }).await?;
+
+    check(&app, &monitor).await?;
+    check(&app, &silent).await?;
+    app.travel(29.minutes());
+    check(&app, &monitor).await?;
+    events.assert_not_dispatched::<MonitorStillDown>();
+
+    app.travel(1.minutes());
+    check(&app, &monitor).await?;
+    check(&app, &silent).await?;
+    events.assert_dispatched_times::<MonitorStillDown>(1);
+    events.assert_dispatched_where::<MonitorStillDown>(|event| event.monitor_id == monitor.id);
+
+    // The period counts from the reminder, not from the start of the outage...
+    app.travel(29.minutes());
+    check(&app, &monitor).await?;
+    events.assert_dispatched_times::<MonitorStillDown>(1);
+
+    app.travel(1.minutes());
+    check(&app, &monitor).await?;
+    events.assert_dispatched_times::<MonitorStillDown>(2);
+    events.assert_dispatched_times::<MonitorStatusChanged>(2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_reminder_reaches_the_channels_unless_the_monitor_recovered(app: Application) -> laravel::Result<()> {
+    let queue = queue::fake().only::<SendAlert>();
+    NotificationChannel::factory().create().await?;
+    let monitor = create!(Monitor::factory() { name: "API", status: MonitorStatus::Down }).await?;
+    let open = create!(Incident {
+        monitor: &monitor,
+        cause: "Unexpected status 503",
+        started_at: laravel::now().minus(125.minutes()),
+    })
+    .await?;
+    let resolved = create!(Incident {
+        monitor: &monitor,
+        started_at: laravel::now().minus(3.days()),
+        resolved_at: laravel::now().minus(2.days()),
+    })
+    .await?;
+
+    for incident in [&open, &resolved] {
+        app.listener(
+            remind_channels,
+            MonitorStillDown {
+                monitor_id: monitor.id,
+                incident_id: incident.id,
+            },
+        )
+        .await?;
+    }
+
+    queue.assert_pushed_times::<SendAlert>(1);
+    queue.assert_pushed_where::<SendAlert>(|job| {
+        job.alert.event == "monitor.still_down"
+            && job.alert.title == "API is still down"
+            && job.alert.body == "Down for 2h 5m. Unexpected status 503"
+            && job.alert.incident_id == Some(open.id)
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn teams_ntfy_and_pagerduty_receive_the_alert_in_their_own_format(app: Application) -> laravel::Result<()> {
+    let http = client::fake();
+    let monitor = create!(Monitor::factory() { name: "API", status: MonitorStatus::Down }).await?;
+    let incident = create!(Incident {
+        monitor: &monitor,
+        cause: "Unexpected status 503",
+        started_at: laravel::now(),
+    })
+    .await?;
+    let down = Alert::for_incident(&monitor, &incident)?;
+    let configs = [
+        ChannelConfig::Teams {
+            webhook_url: "https://teams.test/workflows/1".into(),
+        },
+        ChannelConfig::Ntfy {
+            url: "https://ntfy.test".into(),
+            topic: "uptime".into(),
+            access_token: Some("tk_secret".into()),
+        },
+        ChannelConfig::Pagerduty {
+            routing_key: "R0UTING".into(),
+        },
+    ];
+
+    for config in configs {
+        let channel = NotificationChannel::factory().sending_to(config).create().await?;
+
+        app.job(SendAlert {
+            channel_id: channel.id,
+            alert: down.clone(),
+        })
+        .await
+        .assert_succeeded();
+    }
+
+    http.assert_sent_count(3);
+    http.assert_sent(|request: &Request| {
+        let card = &request.data()["attachments"][0];
+
+        request.url().contains("teams.test")
+            && card["contentType"] == "application/vnd.microsoft.card.adaptive"
+            && card["content"]["body"][0]["text"] == "API is down"
+    });
+    http.assert_sent(|request: &Request| {
+        request.url() == "https://ntfy.test/"
+            && request.data()["topic"] == "uptime"
+            && request.data()["title"] == "API is down"
+            && request.data()["priority"] == 5
+            && request.has_header("authorization", "Bearer tk_secret")
+    });
+    http.assert_sent(|request: &Request| {
+        request.url().contains("events.pagerduty.com/v2/enqueue")
+            && request.data()["routing_key"] == "R0UTING"
+            && request.data()["event_action"] == "trigger"
+            && request.data()["dedup_key"] == format!("uppybase-{}", incident.id)
+            && request.data()["payload"]["severity"] == "critical"
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_recovery_resolves_the_pagerduty_incident_the_outage_opened(app: Application) -> laravel::Result<()> {
+    let http = client::fake();
+    let monitor = create!(Monitor::factory() { status: MonitorStatus::Up }).await?;
+    let incident = create!(Incident {
+        monitor: &monitor,
+        started_at: laravel::now().minus(5.minutes()),
+        resolved_at: laravel::now(),
+    })
+    .await?;
+    let channel = NotificationChannel::factory()
+        .sending_to(ChannelConfig::Pagerduty {
+            routing_key: "R0UTING".into(),
+        })
+        .create()
+        .await?;
+
+    app.job(SendAlert {
+        channel_id: channel.id,
+        alert: Alert::for_incident(&monitor, &incident)?,
+    })
+    .await
+    .assert_succeeded();
+
+    http.assert_sent(|request: &Request| {
+        request.data()["event_action"] == "resolve"
+            && request.data()["dedup_key"] == format!("uppybase-{}", incident.id)
+            && request.data().get("payload").is_none()
+    });
 
     Ok(())
 }

@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 import { CircleAlert, CircleCheck, CircleHelp, TriangleAlert, Wrench, type LucideIcon } from 'lucide-react';
 
+import { announcementLevels } from '@/components/announcements';
 import { Logo } from '@/components/logo';
 import { StatusDot, displayStatus, type DisplayStatus } from '@/components/status-dot';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -69,6 +70,37 @@ export default function Show({ page, status }: Props) {
                     {t('status.updated', { time: formatRelative(status.generated_at) })}
                 </p>
             </div>
+
+            {status.announcements.length > 0 && (
+                <ul className="mt-6 grid gap-3">
+                    {status.announcements.map((announcement) => {
+                        const level = announcementLevels[announcement.level];
+                        const LevelIcon = level.icon;
+
+                        return (
+                            <li
+                                key={`${announcement.title}-${announcement.posted_at}`}
+                                className="flex items-start gap-3 rounded-xl border bg-card px-5 py-4"
+                            >
+                                <LevelIcon className={cn('mt-0.5 size-5 shrink-0', level.className)} />
+                                <div className="grid min-w-0 gap-1">
+                                    <p className="font-medium">{announcement.title}</p>
+                                    {announcement.body && (
+                                        <p className="text-sm whitespace-pre-line text-muted-foreground">
+                                            {announcement.body}
+                                        </p>
+                                    )}
+                                    <time dateTime={announcement.posted_at} className="text-xs text-subtle">
+                                        {t('status.announcement.posted', {
+                                            time: formatRelative(announcement.posted_at),
+                                        })}
+                                    </time>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
 
             {status.monitors.length === 0 ? (
                 <section className="mt-6 rounded-xl border bg-card">

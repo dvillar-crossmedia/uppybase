@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use app::models::{
-    ApiKey, CheckResult, DayOfWeek, Frequency, Incident, MaintenanceWindow, Monitor, MonitorEnvironment, MonitorGroup,
-    NotificationChannel, Recurrence, StatusPage, User,
+    Announcement, ApiKey, CheckResult, DayOfWeek, Frequency, Incident, MaintenanceWindow, Monitor, MonitorEnvironment,
+    MonitorGroup, NotificationChannel, Recurrence, StatusPage, User,
 };
 use laravel::http::client;
 use laravel::model::create;
@@ -326,6 +326,7 @@ async fn every_documented_guard_holds(app: Application) -> laravel::Result<()> {
         ("status_page", UNKNOWN_ID.to_string()),
         ("notification_channel", UNKNOWN_ID.to_string()),
         ("maintenance_window", UNKNOWN_ID.to_string()),
+        ("announcement", UNKNOWN_ID.to_string()),
     ]);
 
     for ((method, path), operation) in operations(&document) {
@@ -416,9 +417,11 @@ async fn the_request_examples_work(app: Application) -> laravel::Result<()> {
     let document = document(&app).await;
     let admin = User::factory().create().await?;
     let token = token_for(&admin).await?;
+    let announcement = Announcement::factory().create().await?;
     let ids = BTreeMap::from([
         ("monitor", Monitor::factory().create().await?.id.to_string()),
-        ("status_page", StatusPage::factory().create().await?.id.to_string()),
+        ("status_page", announcement.status_page_id.to_string()),
+        ("announcement", announcement.id.to_string()),
         (
             "notification_channel",
             NotificationChannel::factory().create().await?.id.to_string(),
@@ -457,9 +460,15 @@ async fn the_request_examples_work(app: Application) -> laravel::Result<()> {
             // Created examples are removed again, so examples that share a unique slug don't collide...
             if method == "POST" && response.status() == 201 {
                 let id = response.json()["id"].as_str().unwrap().to_string();
-                send(&app, "DELETE", &format!("{path}/{id}"), Some(&token), None)
-                    .await
-                    .assert_no_content();
+                send(
+                    &app,
+                    "DELETE",
+                    &format!("{}/{id}", fill(&path, &ids)),
+                    Some(&token),
+                    None,
+                )
+                .await
+                .assert_no_content();
             }
         }
     }
@@ -542,6 +551,17 @@ async fn responses_have_exactly_the_documented_fields(app: Application) -> larav
         .await
         .json();
     assert_matches(&document, "StatusPage", &shown);
+
+    let announcement = create!(Announcement::factory() { status_page: &page }).await?;
+    let shown = app
+        .get(format!(
+            "/api/v1/status-pages/{}/announcements/{}",
+            page.id, announcement.id
+        ))
+        .token(&token)
+        .await
+        .json();
+    assert_matches(&document, "Announcement", &shown);
 
     let shown = app
         .get(format!("/api/v1/notification-channels/{}", channel.id))

@@ -3,7 +3,8 @@ use std::time::Instant;
 
 use hickory_resolver::Resolver;
 use hickory_resolver::proto::rr::RecordType;
-use laravel::http::client;
+use laravel::http::Method;
+use laravel::http::client::PendingRequest;
 use laravel::task;
 use laravel::time::Span;
 use rustls::pki_types::ServerName;
@@ -12,7 +13,7 @@ use serde_json::Value;
 use tokio::net::{TcpStream, lookup_host};
 use tokio_rustls::TlsConnector;
 
-use crate::models::{DnsRecordType, JsonAssertion, Probe};
+use crate::models::{DnsRecordType, HttpAuth, HttpMethod, HttpProbe, Probe};
 
 pub struct Outcome {
     pub up: bool,
@@ -56,12 +57,7 @@ pub async fn run(probe: &Probe, timeout: Span) -> Outcome {
 
 async fn attempt(probe: &Probe) -> Verdict {
     match probe {
-        Probe::Http {
-            url,
-            expected_status,
-            keyword,
-            json,
-        } => http(url, *expected_status, keyword.as_deref(), json.as_ref()).await,
+        Probe::Http(probe) => http(probe).await,
         Probe::Tcp { host, port } => tcp(host, *port).await,
         Probe::Ping { host } => ping(host).await,
         Probe::Dns {
@@ -78,26 +74,21 @@ async fn attempt(probe: &Probe) -> Verdict {
     }
 }
 
-async fn http(url: &str, expected_status: Option<u16>, keyword: Option<&str>, json: Option<&JsonAssertion>) -> Verdict {
-    let response = client::get(url).await.map_err(|error| error.to_string())?;
-
+async fn http(probe: &HttpProbe) -> Verdict {
+    let response = request(probe).await.map_err(|error| error.to_string())?;
     let status = response.status();
-    let is_expected = match expected_status {
-        Some(expected) => status.as_u16() == expected,
-        None => response.successful(),
-    };
 
-    if !is_expected {
+    if !probe.accepts(status.as_u16()) {
         return Err(format!("Unexpected status {status}"));
     }
 
-    if let Some(keyword) = keyword
-        && !response.text().contains(keyword)
+    if let Some(keyword) = &probe.keyword
+        && !response.text().contains(keyword.as_str())
     {
         return Err(format!("Keyword \"{keyword}\" not found"));
     }
 
-    if let Some(assertion) = json {
+    if let Some(assertion) = &probe.json {
         let found = json_value(&response.text(), &assertion.path)?;
 
         if found != assertion.equals {
@@ -109,6 +100,37 @@ async fn http(url: &str, expected_status: Option<u16>, keyword: Option<&str>, js
     }
 
     Ok(Some(status.to_string()))
+}
+
+fn request(probe: &HttpProbe) -> PendingRequest {
+    let method = match probe.method {
+        HttpMethod::Get => Method::GET,
+        HttpMethod::Head => Method::HEAD,
+        HttpMethod::Post => Method::POST,
+        HttpMethod::Put => Method::PUT,
+        HttpMethod::Patch => Method::PATCH,
+        HttpMethod::Delete => Method::DELETE,
+    };
+    let mut request = PendingRequest::new().request(method, &probe.url);
+
+    // The body goes first, so a Content-Type header of the monitor's own replaces the JSON default...
+    if let Some(body) = &probe.body {
+        request = request.body(body.clone(), "application/json");
+    }
+
+    request = match &probe.auth {
+        Some(HttpAuth::Basic { username, password }) => {
+            request.basic_auth(username, password.as_deref().unwrap_or_default())
+        }
+        Some(HttpAuth::Bearer { token }) => request.token(token.as_deref().unwrap_or_default()),
+        None => request,
+    };
+
+    for header in &probe.headers {
+        request = request.header(&header.name, header.value.as_deref().unwrap_or_default());
+    }
+
+    request
 }
 
 fn json_value(body: &str, path: &str) -> Result<String, String> {

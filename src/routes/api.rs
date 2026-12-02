@@ -5,8 +5,8 @@ use serde_json::json;
 
 use crate::http::guards::ApiKeys;
 use crate::http::handlers::api::{
-    check_results, incidents, maintenance_windows, monitor_incidents, monitor_pauses, monitor_uptime, monitors,
-    notification_channel_tests, notification_channels, openapi, status_pages,
+    announcements, check_results, incidents, maintenance_windows, monitor_incidents, monitor_pauses, monitor_uptime,
+    monitors, notification_channel_tests, notification_channels, openapi, status_pages,
 };
 use crate::http::handlers::heartbeats;
 use crate::http::middleware::require_admin;
@@ -33,6 +33,11 @@ pub fn routes(route: &mut Router) {
             route.get("/incidents", incidents::index);
             route.get("/status-pages", status_pages::index);
             route.get("/status-pages/{status_page}", status_pages::show);
+            route.get("/status-pages/{status_page}/announcements", announcements::index);
+            route.get(
+                "/status-pages/{status_page}/announcements/{announcement}",
+                announcements::show,
+            );
             route.get("/notification-channels", notification_channels::index);
             route.get(
                 "/notification-channels/{notification_channel}",
@@ -51,6 +56,15 @@ pub fn routes(route: &mut Router) {
                 route.post("/status-pages", status_pages::store);
                 route.put("/status-pages/{status_page}", status_pages::update);
                 route.delete("/status-pages/{status_page}", status_pages::destroy);
+                route.post("/status-pages/{status_page}/announcements", announcements::store);
+                route.put(
+                    "/status-pages/{status_page}/announcements/{announcement}",
+                    announcements::update,
+                );
+                route.delete(
+                    "/status-pages/{status_page}/announcements/{announcement}",
+                    announcements::destroy,
+                );
                 route.post("/notification-channels", notification_channels::store);
                 route.put(
                     "/notification-channels/{notification_channel}",

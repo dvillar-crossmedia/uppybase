@@ -193,11 +193,30 @@
         "form": {
             "what": "What to monitor",
             "schedule": "Schedule",
+            "request": "Request",
+            "requestHint": "How the URL is called. Header values and credentials are stored encrypted.",
             "assertions": "Assertions",
             "assertionsHint": "Optional checks on the response. The monitor is down when one fails.",
             "name": "Name",
             "namePlaceholder": "Production API",
             "url": "URL",
+            "method": "Method",
+            "headers": "Headers",
+            "headerName": "Name",
+            "headerValue": "Value",
+            "addHeader": "Add header",
+            "removeHeader": "Remove header",
+            "body": "Body",
+            "bodyHint": "Sent as JSON unless a Content-Type header says otherwise.",
+            "auth": "Authentication",
+            "authNone": "None",
+            "authBasic": "Basic",
+            "authBearer": "Bearer token",
+            "authUsername": "Username",
+            "authPassword": "Password",
+            "authToken": "Token",
+            "acceptedStatuses": "Accepted statuses",
+            "acceptedStatusesHint": "Codes or ranges, such as 200-299, 401. Leave empty to accept any 2xx status.",
             "host": "Host",
             "hostname": "Domain",
             "port": "Port",
@@ -206,8 +225,6 @@
             "expectedHint": "Leave empty to accept any record.",
             "minDaysRemaining": "Warn when expiring within",
             "days": "days",
-            "expectedStatus": "Expected status",
-            "expectedStatusHint": "Leave empty to accept any 2xx status.",
             "keyword": "Keyword",
             "keywordHint": "Text that must appear in the response body.",
             "jsonPath": "JSON path",
@@ -218,6 +235,11 @@
             "seconds": "seconds",
             "retries": "Retries",
             "retriesHint": "Failed checks tolerated before the monitor is marked down.",
+            "retryInterval": "Retry after",
+            "retryIntervalHint": "How soon a failed check is tried again. Leave empty to wait for the next regular check.",
+            "reminder": "Remind every",
+            "reminderHint": "Repeats the alert while the monitor stays down. Leave empty to alert once.",
+            "minutes": "minutes",
             "pushHint": "After saving you get a URL. Call it on every successful run; the monitor goes down when it stays silent for longer than the interval plus the timeout.",
             "pushInterval": "Expect a heartbeat every",
             "pushTimeout": "Grace period"
@@ -383,6 +405,9 @@
         "status_page_created": "{name} created",
         "status_page_updated": "{name} saved",
         "status_page_deleted": "{name} deleted",
+        "announcement_created": "{name} posted",
+        "announcement_updated": "{name} saved",
+        "announcement_deleted": "{name} deleted",
         "api_key_deleted": "{name} deleted",
         "user_updated": "{name} updated",
         "user_deleted": "{name} removed",
@@ -420,7 +445,7 @@
         "disabled": "Disabled",
         "empty": {
             "title": "No channels yet",
-            "description": "Add a channel to hear about downtime in Slack, Discord, Telegram, by email or through a webhook."
+            "description": "Add a channel to hear about downtime in Slack, Teams, Discord, Telegram, PagerDuty, by email, push notification or through a webhook."
         },
         "create": {
             "title": "New channel",
@@ -435,6 +460,9 @@
             "slack": "Slack",
             "discord": "Discord",
             "telegram": "Telegram",
+            "teams": "Teams",
+            "ntfy": "ntfy",
+            "pagerduty": "PagerDuty",
             "webhook": "Webhook"
         },
         "kindDescription": {
@@ -442,6 +470,9 @@
             "slack": "An incoming webhook",
             "discord": "A channel webhook",
             "telegram": "A bot in a chat",
+            "teams": "A channel workflow webhook",
+            "ntfy": "Push to your phone",
+            "pagerduty": "Page whoever is on call",
             "webhook": "JSON to your own URL"
         },
         "form": {
@@ -453,10 +484,19 @@
             "webhookUrl": "Webhook URL",
             "slackHint": "Create an incoming webhook in Slack and paste its URL.",
             "discordHint": "Channel settings → Integrations → Webhooks → Copy webhook URL.",
+            "teamsHint": "In Teams, add the workflow “Post to a channel when a webhook request is received” and paste its URL.",
             "botToken": "Bot token",
             "botTokenHint": "From @BotFather.",
             "chatId": "Chat ID",
             "chatIdHint": "The chat, group or channel the bot posts to.",
+            "topic": "Topic",
+            "topicHint": "Subscribe to this topic in the ntfy app. On a public server, pick one that is hard to guess.",
+            "server": "Server",
+            "serverHint": "Leave empty to use ntfy.sh.",
+            "accessToken": "Access token",
+            "accessTokenHint": "Only for topics that need one to publish.",
+            "routingKey": "Integration key",
+            "routingKeyHint": "From an Events API v2 integration on the PagerDuty service. A recovery resolves the incident again.",
             "url": "URL",
             "urlHint": "Receives a POST with the event, title, body and monitor as JSON.",
             "enabled": "Send alerts to this channel"
@@ -524,6 +564,33 @@
             "dns": "Add a DNS record for the domain: a CNAME pointing to {host}, or an A or AAAA record with this server's IP address.",
             "tls": "uppybase doesn't issue certificates. The reverse proxy in front of it, such as Caddy, must serve HTTPS for this domain.",
             "fallback": "{path} keeps working, also while the DNS record isn't in place yet."
+        },
+        "announcements": {
+            "title": "Announcements",
+            "description": "Tell visitors what is going on in your own words. An announcement stays at the top of the page until you resolve it.",
+            "empty": "Nothing announced yet.",
+            "new": "New announcement",
+            "edit": "Edit",
+            "post": "Post announcement",
+            "save": "Save changes",
+            "titleLabel": "Title",
+            "titlePlaceholder": "Payments are failing",
+            "body": "Details",
+            "bodyHint": "Optional. What you know, and when you expect to know more.",
+            "level": "Severity",
+            "levels": {
+                "info": "Info",
+                "warning": "Warning",
+                "critical": "Critical"
+            },
+            "resolve": "Resolve",
+            "reopen": "Reopen",
+            "delete": "Delete",
+            "resolved": "Resolved {time}",
+            "posted": "Posted {time}",
+            "confirmTitle": "Delete {name}?",
+            "confirmDescription": "The announcement is removed for good. To only take it off the page, resolve it instead.",
+            "confirm": "Delete"
         }
     },
     "maintenance": {
@@ -636,7 +703,10 @@
         "lasted": "Lasted {duration}",
         "empty": "No services are listed on this page yet.",
         "ungrouped": "Other services",
-        "poweredBy": "Powered by"
+        "poweredBy": "Powered by",
+        "announcement": {
+            "posted": "Posted {time}"
+        }
     },
     "apiKeys": {
         "title": "API keys",

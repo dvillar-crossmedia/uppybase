@@ -168,3 +168,47 @@ async fn sending_a_test_reports_success_or_the_failure(app: Application) -> lara
 
     Ok(())
 }
+
+#[laravel::test]
+async fn teams_ntfy_and_pagerduty_channels_can_be_created(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    for form in [
+        json!({ "name": "Teams", "kind": "teams", "webhook_url": "https://teams.test/workflows/1" }),
+        json!({ "name": "Phone", "kind": "ntfy", "topic": "uptime-alerts" }),
+        json!({ "name": "On call", "kind": "pagerduty", "routing_key": "R0UTING" }),
+    ] {
+        app.post("/notifications")
+            .acting_as(&user)
+            .json(form)
+            .await
+            .assert_redirect_to("/notifications");
+    }
+
+    let phone = NotificationChannel::first_where(NotificationChannel::name.eq("Phone"))
+        .await?
+        .unwrap();
+    assert_eq!(
+        *phone.config,
+        ChannelConfig::Ntfy {
+            url: "https://ntfy.sh".into(),
+            topic: "uptime-alerts".into(),
+            access_token: None,
+        }
+    );
+    app.assert_database_count("notification_channels", 3).await;
+
+    for form in [
+        json!({ "name": "Teams", "kind": "teams" }),
+        json!({ "name": "Phone", "kind": "ntfy", "topic": "not a topic" }),
+        json!({ "name": "On call", "kind": "pagerduty" }),
+    ] {
+        app.post("/notifications")
+            .acting_as(&user)
+            .json(form)
+            .await
+            .assert_unprocessable();
+    }
+
+    Ok(())
+}

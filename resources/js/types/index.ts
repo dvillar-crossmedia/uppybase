@@ -72,6 +72,15 @@ export interface MonitorSummary {
     environment: MonitorEnvironment | null;
 }
 
+export type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export type HttpAuthType = 'basic' | 'bearer';
+
+export interface HttpHeader {
+    name: string;
+    value: string;
+}
+
 export type DnsRecordType = 'A' | 'AAAA' | 'CNAME' | 'MX' | 'NS' | 'TXT';
 
 /** The flat shape the monitor form sends; fields that don't apply to the chosen kind stay empty. */
@@ -82,8 +91,19 @@ export interface MonitorFormData {
     interval_seconds: number | '';
     timeout_seconds: number | '';
     retries: number | '';
+    retry_interval_seconds?: number | '' | null;
+    reminder_minutes?: number | '' | null;
     url?: string | null;
-    expected_status?: number | '' | null;
+    method?: HttpMethod | null;
+    headers?: HttpHeader[] | null;
+    body?: string | null;
+    /** `null` sends no credentials. */
+    auth_type?: HttpAuthType | null;
+    auth_username?: string | null;
+    auth_password?: string | null;
+    auth_token?: string | null;
+    /** Codes and ranges separated by commas, such as `200-299, 401`. */
+    accepted_statuses?: string | null;
     keyword?: string | null;
     json_path?: string | null;
     json_equals?: string | null;
@@ -110,7 +130,7 @@ export interface CheckResult {
     checked_at: string;
 }
 
-export type ChannelKind = 'email' | 'slack' | 'discord' | 'telegram' | 'webhook';
+export type ChannelKind = 'email' | 'slack' | 'discord' | 'telegram' | 'teams' | 'ntfy' | 'pagerduty' | 'webhook';
 
 export interface Channel {
     id: string;
@@ -130,6 +150,9 @@ export interface ChannelFormData {
     url?: string | null;
     bot_token?: string | null;
     chat_id?: string | null;
+    topic?: string | null;
+    access_token?: string | null;
+    routing_key?: string | null;
 }
 
 export interface Toast {
@@ -158,6 +181,18 @@ export interface StatusPageFormData {
     custom_domain: string | null;
 }
 
+export type AnnouncementLevel = 'info' | 'warning' | 'critical';
+
+/** Something the team tells visitors of a status page; shown there until it is resolved. */
+export interface Announcement {
+    id: string;
+    title: string;
+    body: string | null;
+    level: AnnouncementLevel;
+    resolved_at: string | null;
+    created_at: string;
+}
+
 export interface MonitorOption {
     id: string;
     name: string;
@@ -169,6 +204,7 @@ export type OverallStatus = 'operational' | 'partial_outage' | 'major_outage' | 
 
 export interface PublicStatus {
     overall: OverallStatus;
+    announcements: { title: string; body: string | null; level: AnnouncementLevel; posted_at: string }[];
     monitors: {
         name: string;
         group: string | null;

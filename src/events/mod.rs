@@ -11,3 +11,10 @@ pub struct MonitorStatusChanged {
     pub status: MonitorStatus,
     pub incident_id: Uuid,
 }
+
+/// A monitor with reminders turned on has been down for another reminder period.
+#[derive(Event, Queueable)]
+pub struct MonitorStillDown {
+    pub monitor_id: Uuid,
+    pub incident_id: Uuid,
+}

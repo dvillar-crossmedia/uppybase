@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
 use laravel::cache;
-use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
-use crate::models::Monitor;
+use crate::models::{Announcement, Monitor};
 
 const CUSTOM_DOMAINS_KEY: &str = "status-page-custom-domains";
 
@@ -25,6 +25,8 @@ pub struct StatusPage {
 
     #[belongs_to_many]
     pub monitors: BelongsToMany<Monitor>,
+    #[has_many]
+    pub announcements: HasMany<Announcement>,
 }
 
 impl StatusPage {

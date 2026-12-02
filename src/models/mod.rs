@@ -1,3 +1,4 @@
+mod announcement;
 mod api_key;
 mod check_result;
 mod incident;
@@ -11,6 +12,7 @@ mod status_page;
 mod tag;
 mod user;
 
+pub use announcement::{Announcement, AnnouncementFactory, AnnouncementLevel};
 pub use api_key::ApiKey;
 pub use check_result::{CheckResult, CheckResultFactory};
 pub use incident::Incident;
@@ -19,7 +21,8 @@ pub use maintenance_window::{
     DayOfWeek, Frequency, FrequencyKind, MaintenanceWindow, MaintenanceWindowFactory, Occurrence, Recurrence,
 };
 pub use monitor::{
-    DisplayStatus, DnsRecordType, JsonAssertion, Monitor, MonitorFactory, MonitorStatus, Probe, ProbeKind,
+    DisplayStatus, DnsRecordType, HttpAuth, HttpHeader, HttpMethod, HttpProbe, JsonAssertion, Monitor, MonitorFactory,
+    MonitorStatus, Probe, ProbeKind, StatusRange,
 };
 pub use monitor_environment::{MonitorEnvironment, MonitorEnvironmentFactory};
 pub use monitor_group::{MonitorGroup, MonitorGroupFactory};

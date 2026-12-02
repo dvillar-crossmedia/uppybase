@@ -1,3 +1,6 @@
+use std::str::FromStr;
+
+use laravel::crypt::Encrypted;
 use laravel::db;
 use laravel::model::{BelongsTo, BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
@@ -11,7 +14,9 @@ use crate::models::{CheckResult, Incident, MonitorEnvironment, MonitorGroup, Not
 pub struct Monitor {
     pub id: Uuid,
     pub name: String,
-    pub probe: Probe,
+    /// Holds request headers and credentials, so it is encrypted at rest and never serialized.
+    #[serde(skip)]
+    pub probe: Encrypted<Probe>,
     #[default]
     pub interval_seconds: i32,
     #[default]
@@ -19,6 +24,10 @@ pub struct Monitor {
     /// Failed checks tolerated before the monitor is marked down.
     #[default]
     pub retries: i32,
+    /// How soon a failed check is tried again while retries remain; `None` waits the normal interval.
+    pub retry_interval_seconds: Option<i32>,
+    /// How often the alert is repeated while the monitor stays down; `None` alerts once.
+    pub reminder_minutes: Option<i32>,
     #[default]
     pub paused: bool,
     #[default]
@@ -93,15 +102,7 @@ impl Monitor {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, db::Json)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Probe {
-    Http {
-        url: String,
-        #[serde(default)]
-        expected_status: Option<u16>,
-        #[serde(default)]
-        keyword: Option<String>,
-        #[serde(default)]
-        json: Option<JsonAssertion>,
-    },
+    Http(HttpProbe),
     Tcp {
         host: String,
         port: u16,
@@ -139,7 +140,7 @@ pub enum ProbeKind {
 impl Probe {
     pub fn kind(&self) -> ProbeKind {
         match self {
-            Probe::Http { .. } => ProbeKind::Http,
+            Probe::Http(_) => ProbeKind::Http,
             Probe::Tcp { .. } => ProbeKind::Tcp,
             Probe::Ping { .. } => ProbeKind::Ping,
             Probe::Dns { .. } => ProbeKind::Dns,
@@ -151,13 +152,178 @@ impl Probe {
     /// What the probe points at, as shown next to the monitor's name.
     pub fn target(&self) -> Option<String> {
         match self {
-            Probe::Http { url, .. } => Some(url.clone()),
+            Probe::Http(http) => Some(http.url.clone()),
             Probe::Tcp { host, port } | Probe::Certificate { host, port, .. } => Some(format!("{host}:{port}")),
             Probe::Ping { host } => Some(host.clone()),
             Probe::Dns {
                 hostname, record_type, ..
             } => Some(format!("{hostname} {}", format!("{record_type:?}").to_uppercase())),
             Probe::Push => None,
+        }
+    }
+
+    /// The probe as it may leave the server: header values, passwords and tokens are left out.
+    pub fn without_secrets(&self) -> Probe {
+        let Probe::Http(http) = self else {
+            return self.clone();
+        };
+
+        let headers = http
+            .headers
+            .iter()
+            .map(|header| HttpHeader {
+                name: header.name.clone(),
+                value: None,
+            })
+            .collect();
+        let auth = http.auth.as_ref().map(|auth| match auth {
+            HttpAuth::Basic { username, .. } => HttpAuth::Basic {
+                username: username.clone(),
+                password: None,
+            },
+            HttpAuth::Bearer { .. } => HttpAuth::Bearer { token: None },
+        });
+
+        Probe::Http(HttpProbe {
+            headers,
+            auth,
+            ..http.clone()
+        })
+    }
+
+    /// Fills the secrets this probe leaves out from `stored`, so a probe read without them can be sent back as it is.
+    pub fn keeping_secrets_of(self, stored: &Probe) -> Probe {
+        let (Probe::Http(mut http), Probe::Http(stored)) = (self.clone(), stored) else {
+            return self;
+        };
+
+        for header in http.headers.iter_mut().filter(|header| header.value.is_none()) {
+            header.value = stored
+                .headers
+                .iter()
+                .find(|known| known.name.eq_ignore_ascii_case(&header.name))
+                .and_then(|known| known.value.clone());
+        }
+
+        match (&mut http.auth, &stored.auth) {
+            (
+                Some(HttpAuth::Basic { username, password }),
+                Some(HttpAuth::Basic {
+                    username: known_username,
+                    password: known,
+                }),
+            ) if password.is_none() && username == known_username => *password = known.clone(),
+            (Some(HttpAuth::Bearer { token }), Some(HttpAuth::Bearer { token: known })) if token.is_none() => {
+                *token = known.clone();
+            }
+            _ => {}
+        }
+
+        Probe::Http(http)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HttpProbe {
+    pub url: String,
+    #[serde(default)]
+    pub method: HttpMethod,
+    #[serde(default)]
+    pub headers: Vec<HttpHeader>,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub auth: Option<HttpAuth>,
+    /// The status codes that count as up. Empty accepts any 2xx.
+    #[serde(default)]
+    pub accepted_statuses: Vec<StatusRange>,
+    #[serde(default)]
+    pub keyword: Option<String>,
+    #[serde(default)]
+    pub json: Option<JsonAssertion>,
+}
+
+impl HttpProbe {
+    pub fn accepts(&self, status: u16) -> bool {
+        match self.accepted_statuses.as_slice() {
+            [] => (200..300).contains(&status),
+            ranges => ranges.iter().any(|range| (range.from..=range.to).contains(&status)),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum HttpMethod {
+    #[default]
+    Get,
+    Head,
+    Post,
+    Put,
+    Patch,
+    Delete,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HttpHeader {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum HttpAuth {
+    Basic {
+        username: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        password: Option<String>,
+    },
+    Bearer {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
+}
+
+/// One status code or an inclusive range of them, written as `401` or `200-299`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct StatusRange {
+    pub from: u16,
+    pub to: u16,
+}
+
+impl FromStr for StatusRange {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let (from, to) = text.split_once('-').unwrap_or((text, text));
+        let code = |part: &str| part.trim().parse::<u16>().ok().filter(|code| (100..600).contains(code));
+
+        match (code(from), code(to)) {
+            (Some(from), Some(to)) if from <= to => Ok(Self { from, to }),
+            _ => Err(format!(
+                "\"{}\" is not a status code or range, such as 401 or 200-299.",
+                text.trim()
+            )),
+        }
+    }
+}
+
+impl TryFrom<String> for StatusRange {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        text.parse()
+    }
+}
+
+impl From<StatusRange> for String {
+    fn from(range: StatusRange) -> Self {
+        if range.from == range.to {
+            range.from.to_string()
+        } else {
+            format!("{}-{}", range.from, range.to)
         }
     }
 }
@@ -185,12 +351,10 @@ pub struct MonitorFactory;
 
 impl MonitorFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<Monitor> {
-        let probe = Probe::Http {
+        let probe = Probe::Http(HttpProbe {
             url: "https://example.com/health".into(),
-            expected_status: None,
-            keyword: None,
-            json: None,
-        };
+            ..HttpProbe::default()
+        });
 
         create!(Monitor {
             name: fake.name(),

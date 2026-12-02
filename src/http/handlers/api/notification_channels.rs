@@ -75,8 +75,11 @@ fn destination(config: &ChannelConfig) -> String {
     match config {
         ChannelConfig::Email { to } => to.clone(),
         ChannelConfig::Telegram { chat_id, .. } => chat_id.clone(),
-        ChannelConfig::Slack { webhook_url } | ChannelConfig::Discord { webhook_url } => host(webhook_url),
-        ChannelConfig::Webhook { url } => host(url),
+        ChannelConfig::Slack { webhook_url }
+        | ChannelConfig::Discord { webhook_url }
+        | ChannelConfig::Teams { webhook_url } => host(webhook_url),
+        ChannelConfig::Webhook { url } | ChannelConfig::Ntfy { url, .. } => host(url),
+        ChannelConfig::Pagerduty { .. } => "events.pagerduty.com".into(),
     }
 }
 

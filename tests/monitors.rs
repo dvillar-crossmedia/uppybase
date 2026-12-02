@@ -1,4 +1,7 @@
-use app::models::{CheckResult, DnsRecordType, JsonAssertion, Monitor, MonitorStatus, Probe, User};
+use app::models::{
+    CheckResult, DnsRecordType, HttpAuth, HttpHeader, HttpMethod, HttpProbe, JsonAssertion, Monitor, MonitorStatus,
+    Probe, User,
+};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -76,7 +79,7 @@ fn http_form() -> serde_json::Value {
         "timeout_seconds": 10,
         "retries": 2,
         "url": "https://example.com/health",
-        "expected_status": 200,
+        "accepted_statuses": "200",
         "keyword": "",
         "json_path": "status",
         "json_equals": "ok",
@@ -113,16 +116,16 @@ async fn an_http_monitor_can_be_created(app: Application) -> laravel::Result<()>
         laravel::now().timestamp().as_second()
     );
     assert_eq!(
-        monitor.probe,
-        Probe::Http {
+        *monitor.probe,
+        Probe::Http(HttpProbe {
             url: "https://example.com/health".into(),
-            expected_status: Some(200),
-            keyword: None,
+            accepted_statuses: vec!["200".parse().unwrap()],
             json: Some(JsonAssertion {
                 path: "status".into(),
                 equals: "ok".into()
             }),
-        }
+            ..HttpProbe::default()
+        })
     );
 
     Ok(())
@@ -154,20 +157,20 @@ async fn every_probe_kind_can_be_created(app: Application) -> laravel::Result<()
     };
 
     assert_eq!(
-        probe("tcp").await?.probe,
+        *probe("tcp").await?.probe,
         Probe::Tcp {
             host: "db.internal".into(),
             port: 5432
         }
     );
     assert_eq!(
-        probe("ping").await?.probe,
+        *probe("ping").await?.probe,
         Probe::Ping {
             host: "10.0.0.1".into()
         }
     );
     assert_eq!(
-        probe("dns").await?.probe,
+        *probe("dns").await?.probe,
         Probe::Dns {
             hostname: "example.com".into(),
             record_type: DnsRecordType::Mx,
@@ -175,7 +178,7 @@ async fn every_probe_kind_can_be_created(app: Application) -> laravel::Result<()
         }
     );
     assert_eq!(
-        probe("certificate").await?.probe,
+        *probe("certificate").await?.probe,
         Probe::Certificate {
             host: "example.com".into(),
             port: 443,
@@ -184,7 +187,7 @@ async fn every_probe_kind_can_be_created(app: Application) -> laravel::Result<()
     );
 
     let push = probe("push").await?;
-    assert_eq!(push.probe, Probe::Push);
+    assert_eq!(*push.probe, Probe::Push);
     assert!(push.push_token.is_some_and(|token| token.len() == 32));
     assert!(push.next_check_at > laravel::now().timestamp());
 
@@ -273,7 +276,7 @@ async fn a_monitor_can_be_updated(app: Application) -> laravel::Result<()> {
     assert_eq!(monitor.name, "Database");
     assert_eq!(monitor.interval_seconds, 30);
     assert_eq!(
-        monitor.probe,
+        *monitor.probe,
         Probe::Tcp {
             host: "db.internal".into(),
             port: 5432
@@ -372,6 +375,93 @@ async fn guests_cannot_see_a_monitor(app: Application) -> laravel::Result<()> {
     app.get(format!("/monitors/{}", monitor.id))
         .await
         .assert_redirect_to("/login");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn request_options_and_alert_timing_are_saved_and_prefilled(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let mut form = http_form();
+    form["method"] = json!("POST");
+    form["body"] = json!(r#"{"ping":true}"#);
+    form["headers"] = json!([{ "name": "X-Tenant", "value": "acme" }]);
+    form["auth_type"] = json!("basic");
+    form["auth_username"] = json!("uptime");
+    form["auth_password"] = json!("secret");
+    form["accepted_statuses"] = json!("200-299, 401");
+    form["retry_interval_seconds"] = json!(20);
+    form["reminder_minutes"] = json!(30);
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .json(&form)
+        .await
+        .assert_redirect_to("/");
+
+    let monitor = Monitor::query().first_or_fail().await?;
+    assert_eq!(monitor.retry_interval_seconds, Some(20));
+    assert_eq!(monitor.reminder_minutes, Some(30));
+    assert_eq!(
+        *monitor.probe,
+        Probe::Http(HttpProbe {
+            url: "https://example.com/health".into(),
+            method: HttpMethod::Post,
+            body: Some(r#"{"ping":true}"#.into()),
+            headers: vec![HttpHeader {
+                name: "X-Tenant".into(),
+                value: Some("acme".into()),
+            }],
+            auth: Some(HttpAuth::Basic {
+                username: "uptime".into(),
+                password: Some("secret".into()),
+            }),
+            accepted_statuses: vec!["200-299".parse().unwrap(), "401".parse().unwrap()],
+            json: Some(JsonAssertion {
+                path: "status".into(),
+                equals: "ok".into()
+            }),
+            ..HttpProbe::default()
+        })
+    );
+
+    app.get(format!("/monitors/{}/edit", monitor.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("monitor.method", "POST")
+        .equals("monitor.headers.0.name", "X-Tenant")
+        .equals("monitor.auth_type", "basic")
+        .equals("monitor.auth_password", "secret")
+        .equals("monitor.accepted_statuses", "200-299, 401")
+        .equals("monitor.reminder_minutes", 30);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn unusable_request_options_are_rejected(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    for (field, value) in [
+        ("accepted_statuses", json!("200-99")),
+        ("accepted_statuses", json!("ok")),
+        ("auth_type", json!("bearer")),
+        ("headers", json!([{ "name": "Bad Name", "value": "x" }])),
+        ("retry_interval_seconds", json!(2)),
+        ("reminder_minutes", json!(0)),
+    ] {
+        let mut form = http_form();
+        form[field] = value;
+
+        app.post("/monitors")
+            .acting_as(&user)
+            .json(&form)
+            .await
+            .assert_unprocessable();
+    }
+
+    app.assert_database_count("monitors", 0).await;
 
     Ok(())
 }

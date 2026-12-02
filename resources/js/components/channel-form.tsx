@@ -24,6 +24,9 @@ export function ChannelForm({ channel, submitLabel }: Props) {
         url: '',
         bot_token: '',
         chat_id: '',
+        topic: '',
+        access_token: '',
+        routing_key: '',
         ...channel,
     });
     const { data, errors } = form;
@@ -38,7 +41,18 @@ export function ChannelForm({ channel, submitLabel }: Props) {
         }
     }
 
-    const text = (name: 'name' | 'to' | 'webhook_url' | 'url' | 'bot_token' | 'chat_id') => ({
+    const text = (
+        name:
+            | 'name'
+            | 'to'
+            | 'webhook_url'
+            | 'url'
+            | 'bot_token'
+            | 'chat_id'
+            | 'topic'
+            | 'access_token'
+            | 'routing_key',
+    ) => ({
         name,
         value: data[name] ?? '',
         error: errors[name],
@@ -102,15 +116,52 @@ export function ChannelForm({ channel, submitLabel }: Props) {
                     />
                 )}
 
-                {(data.kind === 'slack' || data.kind === 'discord') && (
+                {(data.kind === 'slack' || data.kind === 'discord' || data.kind === 'teams') && (
                     <Field
                         {...text('webhook_url')}
                         type="url"
                         label={t('notifications.form.webhookUrl')}
-                        hint={t(
-                            data.kind === 'slack' ? 'notifications.form.slackHint' : 'notifications.form.discordHint',
-                        )}
+                        hint={t(`notifications.form.${data.kind}Hint`)}
                         className="font-mono"
+                    />
+                )}
+
+                {data.kind === 'ntfy' && (
+                    <>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <Field
+                                {...text('topic')}
+                                label={t('notifications.form.topic')}
+                                hint={t('notifications.form.topicHint')}
+                                className="font-mono"
+                                autoComplete="off"
+                            />
+                            <Field
+                                {...text('url')}
+                                type="url"
+                                label={t('notifications.form.server')}
+                                hint={t('notifications.form.serverHint')}
+                                placeholder="https://ntfy.sh"
+                                className="font-mono"
+                            />
+                        </div>
+                        <Field
+                            {...text('access_token')}
+                            label={t('notifications.form.accessToken')}
+                            hint={t('notifications.form.accessTokenHint')}
+                            className="font-mono"
+                            autoComplete="off"
+                        />
+                    </>
+                )}
+
+                {data.kind === 'pagerduty' && (
+                    <Field
+                        {...text('routing_key')}
+                        label={t('notifications.form.routingKey')}
+                        hint={t('notifications.form.routingKeyHint')}
+                        className="font-mono"
+                        autoComplete="off"
                     />
                 )}
 

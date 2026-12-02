@@ -13,10 +13,13 @@ use crate::models::{Monitor, MonitorEnvironment, MonitorGroup, MonitorStatus, No
 pub struct MonitorResource {
     id: Uuid,
     name: String,
+    /// Header values, passwords and tokens are secrets and are left out.
     probe: Probe,
     interval_seconds: i32,
     timeout_seconds: i32,
     retries: i32,
+    retry_interval_seconds: Option<i32>,
+    reminder_minutes: Option<i32>,
     paused: bool,
     status: MonitorStatus,
     last_checked_at: Option<Timestamp>,
@@ -45,17 +48,19 @@ impl MonitorResource {
             .await?;
 
         let push_url = match &monitor.push_token {
-            Some(token) if monitor.probe == Probe::Push => Some(route!(heartbeats::store, token)?),
+            Some(token) if *monitor.probe == Probe::Push => Some(route!(heartbeats::store, token)?),
             _ => None,
         };
 
         Ok(Self {
             id: monitor.id,
             name: monitor.name,
-            probe: monitor.probe,
+            probe: monitor.probe.without_secrets(),
             interval_seconds: monitor.interval_seconds,
             timeout_seconds: monitor.timeout_seconds,
             retries: monitor.retries,
+            retry_interval_seconds: monitor.retry_interval_seconds,
+            reminder_minutes: monitor.reminder_minutes,
             paused: monitor.paused,
             status: monitor.status,
             last_checked_at: monitor.last_checked_at,
@@ -81,6 +86,8 @@ pub struct MonitorInput {
     interval_seconds: Option<i32>,
     timeout_seconds: Option<i32>,
     retries: Option<i32>,
+    retry_interval_seconds: Option<i32>,
+    reminder_minutes: Option<i32>,
     /// Omitted keeps the monitor's tags; a list replaces them.
     #[validate(max_items(20))]
     tags: Option<Vec<TagChoice>>,
@@ -117,7 +124,7 @@ pub async fn index() -> laravel::Result<Json<Vec<MonitorResource>>> {
 }
 
 pub async fn store(Valid(input): Valid<MonitorInput>) -> laravel::Result<(StatusCode, Json<MonitorResource>)> {
-    let monitor = monitor_actions::create(input.settings()?).await?;
+    let monitor = monitor_actions::create(input.settings(None)?).await?;
 
     Ok((StatusCode::CREATED, Json(MonitorResource::new(monitor).await?)))
 }
@@ -127,7 +134,8 @@ pub async fn show(monitor: Monitor) -> laravel::Result<Json<MonitorResource>> {
 }
 
 pub async fn update(monitor: Monitor, Valid(input): Valid<MonitorInput>) -> laravel::Result<Json<MonitorResource>> {
-    let monitor = monitor_actions::update(monitor, input.settings()?).await?;
+    let settings = input.settings(Some(&monitor.probe))?;
+    let monitor = monitor_actions::update(monitor, settings).await?;
 
     Ok(Json(MonitorResource::new(monitor).await?))
 }
@@ -139,13 +147,21 @@ pub async fn destroy(monitor: Monitor) -> laravel::Result<StatusCode> {
 }
 
 impl MonitorInput {
-    fn settings(self) -> laravel::Result<MonitorSettings> {
+    // Responses leave a probe's secrets out, so a probe sent back without them keeps the stored ones...
+    fn settings(self, stored: Option<&Probe>) -> laravel::Result<MonitorSettings> {
+        let probe = match stored {
+            Some(stored) => self.probe.keeping_secrets_of(stored),
+            None => self.probe,
+        };
+
         let settings = MonitorSettings {
             name: self.name,
-            probe: self.probe,
+            probe,
             interval_seconds: self.interval_seconds.unwrap_or(60),
             timeout_seconds: self.timeout_seconds.unwrap_or(10),
             retries: self.retries.unwrap_or(0),
+            retry_interval_seconds: self.retry_interval_seconds,
+            reminder_minutes: self.reminder_minutes,
             tags: self.tags,
             group: self.group.present().cloned(),
             environment: self.environment.present().cloned(),

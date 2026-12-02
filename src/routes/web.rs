@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::session::StartSession;
 
 use crate::http::handlers::{
-    accepted_invitations, api_keys, api_reference, command_palette, environments, group_pauses, groups,
+    accepted_invitations, announcements, api_keys, api_reference, command_palette, environments, group_pauses, groups,
     invitation_resends, invitations, maintenance_windows, monitor_pauses, monitors, notification_channel_tests,
     notification_channels, password_reset_links, password_resets, passwords, profile, public_status_pages,
     recovery_codes, security, sessions, settings, setup, status_pages, tags, two_factor, two_factor_challenges,
@@ -96,6 +96,15 @@ fn admin_routes(route: &mut Router) {
     route.get("/status-pages/{status_page}/edit", status_pages::edit);
     route.put("/status-pages/{status_page}", status_pages::update);
     route.delete("/status-pages/{status_page}", status_pages::destroy);
+    route.post("/status-pages/{status_page}/announcements", announcements::store);
+    route.put(
+        "/status-pages/{status_page}/announcements/{announcement}",
+        announcements::update,
+    );
+    route.delete(
+        "/status-pages/{status_page}/announcements/{announcement}",
+        announcements::destroy,
+    );
 
     route.get("/maintenance/create", maintenance_windows::create);
     route.post("/maintenance", maintenance_windows::store);

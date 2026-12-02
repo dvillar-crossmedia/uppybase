@@ -8,6 +8,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.text("cause").nullable();
             table.timestamp("started_at");
             table.timestamp("resolved_at").nullable();
+            table.timestamp("reminded_at").nullable();
 
             table.index(["monitor_id", "started_at"]);
         })

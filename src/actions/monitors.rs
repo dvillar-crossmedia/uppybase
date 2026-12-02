@@ -7,8 +7,9 @@ use crate::actions::probes::Outcome;
 use crate::actions::tags::{self, TagChoice};
 use crate::actions::{engine, environments, groups, maintenance, rollups};
 use crate::events::MonitorStatusChanged;
+use crate::events::MonitorStillDown;
 use crate::jobs::CheckMonitor;
-use crate::models::{CheckResult, Incident, Monitor, MonitorStatus, NotificationChannel, Probe};
+use crate::models::{CheckResult, HttpAuth, HttpProbe, Incident, Monitor, MonitorStatus, NotificationChannel, Probe};
 
 /// Everything a person or API client chooses about a monitor.
 pub struct MonitorSettings {
@@ -17,6 +18,8 @@ pub struct MonitorSettings {
     pub interval_seconds: i32,
     pub timeout_seconds: i32,
     pub retries: i32,
+    pub retry_interval_seconds: Option<i32>,
+    pub reminder_minutes: Option<i32>,
     /// `None` leaves the monitor's tags as they are.
     pub tags: Option<Vec<TagChoice>>,
     /// The group by name. `None` keeps the current one and `Some(None)` takes the monitor out of its group.
@@ -44,10 +47,22 @@ impl MonitorSettings {
             return Some("The retries must be between 0 and 10.");
         }
 
+        if self
+            .retry_interval_seconds
+            .is_some_and(|seconds| !(10..=3600).contains(&seconds))
+        {
+            return Some("The retry interval must be between 10 and 3600 seconds.");
+        }
+
+        if self
+            .reminder_minutes
+            .is_some_and(|minutes| !(1..=10_080).contains(&minutes))
+        {
+            return Some("The reminder must be between 1 and 10080 minutes.");
+        }
+
         match &self.probe {
-            Probe::Http { url, .. } if !(url.starts_with("http://") || url.starts_with("https://")) => {
-                Some("The probe url must be an http or https URL.")
-            }
+            Probe::Http(http) => http_problem(http),
             Probe::Tcp { host, port } | Probe::Certificate { host, port, .. }
                 if host.trim().is_empty() || *port == 0 =>
             {
@@ -73,6 +88,47 @@ impl MonitorSettings {
     }
 }
 
+fn http_problem(http: &HttpProbe) -> Option<&'static str> {
+    if !(http.url.starts_with("http://") || http.url.starts_with("https://")) {
+        return Some("The probe url must be an http or https URL.");
+    }
+
+    if http.headers.len() > 20 {
+        return Some("The probe takes at most 20 headers.");
+    }
+
+    let is_name = |name: &str| {
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+    };
+
+    if http.headers.iter().any(|header| !is_name(&header.name)) {
+        return Some("The probe header names may only hold letters, digits, dashes, dots and underscores.");
+    }
+
+    if http.headers.iter().any(|header| header.value.is_none()) {
+        return Some("Every probe header needs a value.");
+    }
+
+    if http.body.as_ref().is_some_and(|body| body.len() > 10_000) {
+        return Some("The probe body may not be longer than 10000 characters.");
+    }
+
+    if http.accepted_statuses.len() > 10 {
+        return Some("The probe takes at most 10 accepted statuses.");
+    }
+
+    match &http.auth {
+        Some(HttpAuth::Basic { username, .. }) if username.is_empty() => Some("The probe auth needs a username."),
+        Some(HttpAuth::Bearer { token }) if token.as_ref().is_none_or(|token| token.is_empty()) => {
+            Some("The probe auth needs a token.")
+        }
+        _ => None,
+    }
+}
+
 pub async fn create(settings: MonitorSettings) -> laravel::Result<Monitor> {
     let push_token = (settings.probe == Probe::Push).then(|| laravel::str::random(32));
     let next_check_at = settings.first_deadline();
@@ -85,6 +141,8 @@ pub async fn create(settings: MonitorSettings) -> laravel::Result<Monitor> {
         interval_seconds: settings.interval_seconds,
         timeout_seconds: settings.timeout_seconds,
         retries: settings.retries,
+        retry_interval_seconds: settings.retry_interval_seconds,
+        reminder_minutes: settings.reminder_minutes,
         push_token,
         next_check_at,
         alert_all_channels: settings.alert_all_channels.unwrap_or(true),
@@ -119,6 +177,8 @@ pub async fn update(mut monitor: Monitor, settings: MonitorSettings) -> laravel:
         interval_seconds: settings.interval_seconds,
         timeout_seconds: settings.timeout_seconds,
         retries: settings.retries,
+        retry_interval_seconds: settings.retry_interval_seconds,
+        reminder_minutes: settings.reminder_minutes,
         push_token,
         next_check_at,
         alert_all_channels: settings.alert_all_channels.unwrap_or(monitor.alert_all_channels),
@@ -217,6 +277,12 @@ pub async fn record(mut monitor: Monitor, outcome: Outcome) -> laravel::Result<M
     };
 
     let has_changed = status != monitor.status;
+    // A failure that may still be a blip is looked at again sooner than the next regular check...
+    let is_retrying = !outcome.up && status != MonitorStatus::Down && *monitor.probe != Probe::Push;
+    let retry_at = monitor
+        .retry_interval_seconds
+        .filter(|_| is_retrying)
+        .map(|seconds| now.plus(seconds.seconds()));
 
     let mut update = monitor
         .update()
@@ -225,7 +291,11 @@ pub async fn record(mut monitor: Monitor, outcome: Outcome) -> laravel::Result<M
         .status(status);
 
     if has_changed {
-        update = update.status_changed_at(now);
+        update = update.status_changed_at(now.clone());
+    }
+
+    if let Some(retry_at) = retry_at {
+        update = update.next_check_at(retry_at);
     }
 
     update.await?;
@@ -238,9 +308,51 @@ pub async fn record(mut monitor: Monitor, outcome: Outcome) -> laravel::Result<M
         }
         .dispatch()
         .await?;
+    } else if let Some(incident) = incident_due_a_reminder(&monitor).await? {
+        MonitorStillDown {
+            monitor_id: monitor.id,
+            incident_id: incident.id,
+        }
+        .dispatch()
+        .await?;
     }
 
     Ok(monitor)
+}
+
+/// The open incident of a monitor that is still down, once its last alert is a full reminder period old.
+async fn incident_due_a_reminder(monitor: &Monitor) -> laravel::Result<Option<Incident>> {
+    let Some(minutes) = monitor
+        .reminder_minutes
+        .filter(|_| monitor.status == MonitorStatus::Down)
+    else {
+        return Ok(None);
+    };
+
+    let now = laravel::now().timestamp();
+    let open = monitor
+        .incidents()
+        .filter(Incident::resolved_at.is_null())
+        .order_by(Incident::started_at.desc())
+        .first()
+        .await?;
+
+    let Some(mut incident) = open else {
+        return Ok(None);
+    };
+
+    if incident
+        .reminded_at
+        .unwrap_or(incident.started_at)
+        .plus(minutes.minutes())
+        > now
+    {
+        return Ok(None);
+    }
+
+    update!(incident { reminded_at: now }).await?;
+
+    Ok(Some(incident))
 }
 
 pub async fn record_heartbeat(mut monitor: Monitor) -> laravel::Result<Monitor> {

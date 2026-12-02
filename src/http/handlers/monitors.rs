@@ -15,8 +15,9 @@ use crate::actions::uptime::{self, Bucket};
 use crate::http::handlers::heartbeats;
 use crate::http::toast;
 use crate::models::{
-    CheckResult, DisplayStatus, DnsRecordType, JsonAssertion, MaintenanceWindow, Monitor, MonitorEnvironment,
-    MonitorGroup, MonitorStatus, NotificationChannel, Occurrence, Probe, ProbeKind, Tag,
+    CheckResult, DisplayStatus, DnsRecordType, HttpAuth, HttpHeader, HttpMethod, HttpProbe, JsonAssertion,
+    MaintenanceWindow, Monitor, MonitorEnvironment, MonitorGroup, MonitorStatus, NotificationChannel, Occurrence,
+    Probe, ProbeKind, StatusRange, Tag,
 };
 
 const BUCKET_SECONDS: i64 = 30 * 60;
@@ -225,11 +226,28 @@ pub struct MonitorForm {
     #[serde(default)]
     #[validate(between(0, 10))]
     retries: i32,
+    #[validate(between(10, 3600))]
+    retry_interval_seconds: Option<i32>,
+    #[validate(between(1, 10080))]
+    reminder_minutes: Option<i32>,
 
     #[validate(url, max_length(2048))]
     url: Option<String>,
-    #[validate(between(100, 599))]
-    expected_status: Option<u16>,
+    method: Option<HttpMethod>,
+    #[validate(max_items(20))]
+    headers: Option<Vec<HeaderField>>,
+    #[validate(max_length(10000))]
+    body: Option<String>,
+    auth_type: Option<AuthKind>,
+    #[validate(max_length(255))]
+    auth_username: Option<String>,
+    #[validate(max_length(255))]
+    auth_password: Option<String>,
+    #[validate(max_length(4096))]
+    auth_token: Option<String>,
+    /// Codes and ranges separated by commas, such as `200-299, 401`.
+    #[validate(max_length(255))]
+    accepted_statuses: Option<String>,
     #[validate(max_length(255))]
     keyword: Option<String>,
     #[validate(max_length(255), required_with(json_equals))]
@@ -257,6 +275,22 @@ pub struct MonitorForm {
     notification_channel_ids: Option<Vec<Uuid>>,
 }
 
+#[laravel::input]
+#[derive(Clone)]
+pub struct HeaderField {
+    #[validate(required, max_length(100), regex(r"\A[A-Za-z0-9_.-]+\z").message("A header name holds letters, digits, dashes, dots and underscores."))]
+    name: String,
+    #[validate(max_length(4096))]
+    value: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthKind {
+    Basic,
+    Bearer,
+}
+
 pub async fn create() -> laravel::Result<Page> {
     Ok(inertia::render(
         "monitors/Create",
@@ -267,6 +301,8 @@ pub async fn create() -> laravel::Result<Page> {
                 "interval_seconds": 60,
                 "timeout_seconds": 10,
                 "retries": 0,
+                "retry_interval_seconds": null,
+                "reminder_minutes": null,
                 "tags": [],
                 "group": null,
                 "environment": null,
@@ -287,7 +323,7 @@ pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect>
     toast::success("monitor_created", &monitor.name)?;
 
     // A new push monitor lands on its edit page, the only place that shows the heartbeat URL...
-    if monitor.probe == Probe::Push {
+    if *monitor.probe == Probe::Push {
         return Ok(redirect!(edit, &monitor));
     }
 
@@ -304,7 +340,7 @@ pub async fn edit(mut monitor: Monitor) -> laravel::Result<Page> {
         ))
         .await?;
     let push_url = match &monitor.push_token {
-        Some(token) if monitor.probe == Probe::Push => Some(route!(heartbeats::store, token)?),
+        Some(token) if *monitor.probe == Probe::Push => Some(route!(heartbeats::store, token)?),
         _ => None,
     };
 
@@ -344,16 +380,24 @@ impl MonitorForm {
         }
 
         let probe = match self.kind {
-            ProbeKind::Http => Probe::Http {
+            ProbeKind::Http => Probe::Http(HttpProbe {
                 url: self.required_url()?,
-                expected_status: self.expected_status,
+                method: self.method.unwrap_or_default(),
+                headers: self.http_headers(),
+                // The form hides the body for these methods, so one typed earlier is not sent along...
+                body: self
+                    .body
+                    .clone()
+                    .filter(|_| !matches!(self.method, None | Some(HttpMethod::Get | HttpMethod::Head))),
+                auth: self.auth()?,
+                accepted_statuses: self.status_ranges()?,
                 keyword: self.keyword.clone(),
                 json: self
                     .json_path
                     .clone()
                     .zip(self.json_equals.clone())
                     .map(|(path, equals)| JsonAssertion { path, equals }),
-            },
+            }),
             ProbeKind::Tcp => {
                 let Some(port) = self.port else {
                     invalid!(port => "The port field is required.");
@@ -389,6 +433,61 @@ impl MonitorForm {
         Ok(probe)
     }
 
+    fn http_headers(&self) -> Vec<HttpHeader> {
+        self.headers
+            .iter()
+            .flatten()
+            .map(|header| HttpHeader {
+                name: header.name.clone(),
+                value: Some(header.value.clone().unwrap_or_default()),
+            })
+            .collect()
+    }
+
+    fn auth(&self) -> laravel::Result<Option<HttpAuth>> {
+        let auth = match self.auth_type {
+            Some(AuthKind::Basic) => {
+                let Some(username) = self.auth_username.clone() else {
+                    invalid!(auth_username => "The username field is required.");
+                };
+
+                HttpAuth::Basic {
+                    username,
+                    password: self.auth_password.clone(),
+                }
+            }
+            Some(AuthKind::Bearer) => {
+                if self.auth_token.is_none() {
+                    invalid!(auth_token => "The token field is required.");
+                }
+
+                HttpAuth::Bearer {
+                    token: self.auth_token.clone(),
+                }
+            }
+            None => return Ok(None),
+        };
+
+        Ok(Some(auth))
+    }
+
+    fn status_ranges(&self) -> laravel::Result<Vec<StatusRange>> {
+        let mut ranges = Vec::new();
+
+        for part in self.accepted_statuses.iter().flat_map(|text| text.split(',')) {
+            match part.parse() {
+                Ok(range) => ranges.push(range),
+                Err(problem) => invalid!(accepted_statuses => problem),
+            }
+        }
+
+        if ranges.len() > 10 {
+            invalid!(accepted_statuses => "Enter at most 10 codes or ranges.");
+        }
+
+        Ok(ranges)
+    }
+
     fn required_url(&self) -> laravel::Result<String> {
         match &self.url {
             Some(url) => Ok(url.clone()),
@@ -410,6 +509,8 @@ impl MonitorForm {
             interval_seconds: self.interval_seconds,
             timeout_seconds: self.timeout_seconds,
             retries: self.retries,
+            retry_interval_seconds: self.retry_interval_seconds,
+            reminder_minutes: self.reminder_minutes,
             tags: self.tags.clone(),
             group: self.group.present().cloned(),
             environment: self.environment.present().cloned(),
@@ -427,6 +528,8 @@ fn form_values(monitor: &Monitor) -> Value {
         "interval_seconds": monitor.interval_seconds,
         "timeout_seconds": monitor.timeout_seconds,
         "retries": monitor.retries,
+        "retry_interval_seconds": monitor.retry_interval_seconds,
+        "reminder_minutes": monitor.reminder_minutes,
         "tags": Tag::sorted(&monitor.tags),
         "group": monitor.group.as_ref().map(|group| &group.name),
         "environment": monitor.environment.as_ref().map(|environment| &environment.name),
@@ -438,19 +541,33 @@ fn form_values(monitor: &Monitor) -> Value {
             .collect::<Vec<_>>(),
     });
 
-    let probe = match &monitor.probe {
-        Probe::Http {
-            url,
-            expected_status,
-            keyword,
-            json,
-        } => json!({
-            "url": url,
-            "expected_status": expected_status,
-            "keyword": keyword,
-            "json_path": json.as_ref().map(|assertion| &assertion.path),
-            "json_equals": json.as_ref().map(|assertion| &assertion.equals),
-        }),
+    // Like a channel's, the edit form is the one place a monitor's secrets go back to the browser...
+    let probe = match &*monitor.probe {
+        Probe::Http(http) => {
+            let (auth_type, auth_username, auth_password, auth_token) = match &http.auth {
+                Some(HttpAuth::Basic { username, password }) => {
+                    (Some(AuthKind::Basic), Some(username), password.as_ref(), None)
+                }
+                Some(HttpAuth::Bearer { token }) => (Some(AuthKind::Bearer), None, None, token.as_ref()),
+                None => (None, None, None, None),
+            };
+            let accepted_statuses: Vec<String> = http.accepted_statuses.iter().map(|range| (*range).into()).collect();
+
+            json!({
+                "url": http.url,
+                "method": http.method,
+                "headers": http.headers,
+                "body": http.body,
+                "auth_type": auth_type,
+                "auth_username": auth_username,
+                "auth_password": auth_password,
+                "auth_token": auth_token,
+                "accepted_statuses": accepted_statuses.join(", "),
+                "keyword": http.keyword,
+                "json_path": http.json.as_ref().map(|assertion| &assertion.path),
+                "json_equals": http.json.as_ref().map(|assertion| &assertion.equals),
+            })
+        }
         Probe::Tcp { host, port } => json!({ "host": host, "port": port }),
         Probe::Ping { host } => json!({ "host": host }),
         Probe::Dns {

@@ -1,4 +1,5 @@
 pub mod accepted_invitations;
+pub mod announcements;
 pub mod api;
 pub mod api_keys;
 pub mod api_reference;

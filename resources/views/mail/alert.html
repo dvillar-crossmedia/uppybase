@@ -15,6 +15,11 @@
 {{ ui.headline(alert.title) }}
 {% call ui.lead() %}uppybase can't reach {{ alert.monitor }}. You'll get another email when it recovers.{% endcall %}
 {{ ui.facts([["Monitor", alert.monitor], ["Checks", alert.checks], ["Cause", alert.body], ["Down since", time]]) }}
+{%- elif alert.event == "monitor.still_down" %}
+{{ ui.badge("down", "Still down") }}
+{{ ui.headline(alert.title) }}
+{% call ui.lead() %}{{ alert.monitor }} has not recovered yet. You'll get another email when it does.{% endcall %}
+{{ ui.facts([["Monitor", alert.monitor], ["Checks", alert.checks], ["Status", alert.body], ["Sent at", time]]) }}
 {%- elif alert.event == "monitor.up" %}
 {{ ui.badge("up", "Up") }}
 {{ ui.headline(alert.title) }}

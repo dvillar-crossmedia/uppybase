@@ -3,7 +3,7 @@ use laravel::model::{create, row};
 use laravel::prelude::*;
 
 use crate::actions::{environments, groups, rollups};
-use crate::models::{CheckResult, DnsRecordType, Incident, Monitor, MonitorStatus, Probe, StatusPage, User};
+use crate::models::{CheckResult, DnsRecordType, HttpProbe, Incident, Monitor, MonitorStatus, Probe, StatusPage, User};
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
@@ -24,11 +24,11 @@ const HISTORY_DAYS: i64 = 30;
 pub async fn demo() -> laravel::Result<()> {
     clear_demo().await?;
 
-    let http = |url: &str| Probe::Http {
-        url: url.into(),
-        expected_status: None,
-        keyword: None,
-        json: None,
+    let http = |url: &str| {
+        Probe::Http(HttpProbe {
+            url: url.into(),
+            ..HttpProbe::default()
+        })
     };
 
     // Every target is real, so live checks carry the seeded history on; `.invalid` never resolves and keeps

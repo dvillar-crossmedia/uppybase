@@ -1,4 +1,6 @@
-use app::models::{ApiKey, CheckResult, Monitor, MonitorGroup, MonitorStatus, NotificationChannel, Probe, Tag, User};
+use app::models::{
+    ApiKey, CheckResult, HttpAuth, Monitor, MonitorGroup, MonitorStatus, NotificationChannel, Probe, Tag, User,
+};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -78,7 +80,7 @@ async fn a_monitor_can_be_created_read_updated_and_deleted(app: Application) -> 
 
     let monitor = Monitor::query().first_or_fail().await?;
     assert_eq!(
-        monitor.probe,
+        *monitor.probe,
         Probe::Tcp {
             host: "db.internal".into(),
             port: 5432
@@ -340,6 +342,76 @@ async fn results_are_returned_newest_first_and_limited(app: Application) -> lara
         .assert_json_count(2)
         .assert_json_path("0.response_time_ms", 100)
         .assert_json_path("1.response_time_ms", 101);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn probe_secrets_are_never_returned_and_survive_an_update_that_omits_them(
+    app: Application,
+) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token_for(&user).await?;
+
+    let created = app
+        .post("/api/v1/monitors")
+        .token(&token)
+        .json(json!({
+            "name": "API",
+            "probe": {
+                "type": "http",
+                "url": "https://example.com/health",
+                "method": "POST",
+                "headers": [{ "name": "X-Api-Key", "value": "hunter2" }],
+                "auth": { "type": "bearer", "token": "t0ken" },
+                "accepted_statuses": ["200-299", "401"],
+            },
+            "retry_interval_seconds": 20,
+            "reminder_minutes": 60,
+        }))
+        .await;
+
+    created
+        .assert_created()
+        .assert_json_path("probe.method", "POST")
+        .assert_json_path("probe.headers", json!([{ "name": "X-Api-Key" }]))
+        .assert_json_path("probe.auth", json!({ "type": "bearer" }))
+        .assert_json_path("probe.accepted_statuses", json!(["200-299", "401"]))
+        .assert_json_path("retry_interval_seconds", 20)
+        .assert_json_path("reminder_minutes", 60)
+        .assert_dont_see("hunter2")
+        .assert_dont_see("t0ken");
+
+    let mut body = created.json();
+    body["name"] = json!("Renamed");
+    let url = format!("/api/v1/monitors/{}", body["id"].as_str().unwrap());
+
+    app.put(&url).token(&token).json(&body).await.assert_ok();
+
+    let monitor = Monitor::query().first_or_fail().await?;
+    let Probe::Http(http) = &*monitor.probe else {
+        panic!("not an http probe");
+    };
+    assert_eq!(monitor.name, "Renamed");
+    assert_eq!(http.headers[0].value.as_deref(), Some("hunter2"));
+    assert_eq!(
+        http.auth,
+        Some(HttpAuth::Bearer {
+            token: Some("t0ken".into())
+        })
+    );
+
+    for probe in [
+        json!({ "type": "http", "url": "https://example.com", "headers": [{ "name": "X-New" }] }),
+        json!({ "type": "http", "url": "https://example.com", "auth": { "type": "basic", "username": "" } }),
+        json!({ "type": "http", "url": "https://example.com", "accepted_statuses": ["99"] }),
+    ] {
+        app.post("/api/v1/monitors")
+            .token(&token)
+            .json(json!({ "name": "Broken", "probe": probe }))
+            .await
+            .assert_unprocessable();
+    }
 
     Ok(())
 }

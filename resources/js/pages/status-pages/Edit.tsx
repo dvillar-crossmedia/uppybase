@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import { Announcements } from '@/components/announcements';
 import { StatusPageForm } from '@/components/status-page-form';
 import {
     AlertDialog,
@@ -17,15 +18,16 @@ import { Button } from '@/components/ui/button';
 import { AppLayout } from '@/layouts/app-layout';
 import { FormPage } from '@/layouts/form-page';
 import { t } from '@/lib/i18n';
-import type { MonitorOption, StatusPageFormData } from '@/types';
+import type { Announcement, MonitorOption, StatusPageFormData } from '@/types';
 
 interface Props {
     page: StatusPageFormData & { id: string };
     monitors: MonitorOption[];
     app_host: string;
+    announcements: Announcement[];
 }
 
-export default function Edit({ page, monitors, app_host }: Props) {
+export default function Edit({ page, monitors, app_host, announcements }: Props) {
     return (
         <FormPage title={t('statusPages.edit_.title')} back={{ href: '/status-pages', label: t('statusPages.back') }}>
             <div className="grid gap-6">
@@ -36,6 +38,8 @@ export default function Edit({ page, monitors, app_host }: Props) {
                     appHost={app_host}
                     submitLabel={t('statusPages.edit_.submit')}
                 />
+
+                <Announcements pageId={page.id} announcements={announcements} />
 
                 <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
                     <div className="grid gap-1">

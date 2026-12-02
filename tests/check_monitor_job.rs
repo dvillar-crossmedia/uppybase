@@ -1,29 +1,27 @@
 use app::jobs::CheckMonitor;
-use app::models::{CheckResult, JsonAssertion, Monitor, MonitorStatus, Probe};
+use app::models::{
+    CheckResult, HttpAuth, HttpHeader, HttpMethod, HttpProbe, JsonAssertion, Monitor, MonitorStatus, Probe,
+};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use tokio::net::TcpListener;
 
-fn http(expected_status: Option<u16>, keyword: Option<&str>) -> Probe {
-    Probe::Http {
+fn http(probe: HttpProbe) -> Probe {
+    Probe::Http(HttpProbe {
         url: "https://example.com/health".into(),
-        expected_status,
-        keyword: keyword.map(Into::into),
-        json: None,
-    }
+        ..probe
+    })
 }
 
 fn http_json(path: &str, equals: &str) -> Probe {
-    Probe::Http {
-        url: "https://example.com/health".into(),
-        expected_status: None,
-        keyword: None,
+    http(HttpProbe {
         json: Some(JsonAssertion {
             path: path.into(),
             equals: equals.into(),
         }),
-    }
+        ..HttpProbe::default()
+    })
 }
 
 async fn check(app: &Application, monitor: &Monitor) -> laravel::Result<Monitor> {
@@ -81,7 +79,13 @@ async fn an_error_status_marks_the_monitor_down(app: Application) -> laravel::Re
 #[laravel::test]
 async fn an_expected_status_overrides_the_success_range(app: Application) -> laravel::Result<()> {
     let _http = client::fake().with("example.com/health", 401);
-    let monitor = Monitor::factory().probing(http(Some(401), None)).create().await?;
+    let monitor = Monitor::factory()
+        .probing(http(HttpProbe {
+            accepted_statuses: vec!["401".parse().unwrap()],
+            ..HttpProbe::default()
+        }))
+        .create()
+        .await?;
 
     assert_eq!(check(&app, &monitor).await?.status, MonitorStatus::Up);
 
@@ -91,7 +95,13 @@ async fn an_expected_status_overrides_the_success_range(app: Application) -> lar
 #[laravel::test]
 async fn a_missing_keyword_marks_the_monitor_down(app: Application) -> laravel::Result<()> {
     let _http = client::fake().with("example.com/health", "maintenance");
-    let monitor = Monitor::factory().probing(http(None, Some("healthy"))).create().await?;
+    let monitor = Monitor::factory()
+        .probing(http(HttpProbe {
+            keyword: Some("healthy".into()),
+            ..HttpProbe::default()
+        }))
+        .create()
+        .await?;
 
     assert_eq!(check(&app, &monitor).await?.status, MonitorStatus::Down);
 
@@ -225,6 +235,99 @@ async fn paused_monitors_are_not_checked(app: Application) -> laravel::Result<()
 
     assert_eq!(check(&app, &monitor).await?.status, MonitorStatus::Pending);
     http.assert_sent_count(0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn status_ranges_decide_which_responses_count_as_up(app: Application) -> laravel::Result<()> {
+    let probe = http(HttpProbe {
+        accepted_statuses: vec!["200-299".parse().unwrap(), "401".parse().unwrap()],
+        ..HttpProbe::default()
+    });
+    let monitor = Monitor::factory().probing(probe).create().await?;
+
+    for (status, expected) in [
+        (204, MonitorStatus::Up),
+        (401, MonitorStatus::Up),
+        (403, MonitorStatus::Down),
+    ] {
+        let _http = client::fake().with("example.com/health", status);
+
+        assert_eq!(check(&app, &monitor).await?.status, expected, "status {status}");
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_request_carries_the_method_body_headers_and_credentials(app: Application) -> laravel::Result<()> {
+    let http_fake = client::fake();
+    let basic = http(HttpProbe {
+        method: HttpMethod::Post,
+        body: Some(r#"{"ping":true}"#.into()),
+        headers: vec![HttpHeader {
+            name: "X-Tenant".into(),
+            value: Some("acme".into()),
+        }],
+        auth: Some(HttpAuth::Basic {
+            username: "uptime".into(),
+            password: Some("secret".into()),
+        }),
+        ..HttpProbe::default()
+    });
+    let bearer = http(HttpProbe {
+        method: HttpMethod::Head,
+        auth: Some(HttpAuth::Bearer {
+            token: Some("t0ken".into()),
+        }),
+        ..HttpProbe::default()
+    });
+
+    check(&app, &Monitor::factory().probing(basic).create().await?).await?;
+    check(&app, &Monitor::factory().probing(bearer).create().await?).await?;
+
+    http_fake.assert_sent(|request| {
+        request.method() == "POST"
+            && request.data()["ping"] == true
+            && request.has_header("x-tenant", "acme")
+            && request.has_header("content-type", "application/json")
+            && request.has_header("authorization", "Basic dXB0aW1lOnNlY3JldA==")
+    });
+    http_fake.assert_sent(|request| request.method() == "HEAD" && request.has_header("authorization", "Bearer t0ken"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failure_with_retries_left_is_checked_again_after_the_retry_interval(
+    app: Application,
+) -> laravel::Result<()> {
+    app.freeze_time();
+    let _http = client::fake().with("example.com/health", 503);
+    let monitor = create!(Monitor::factory() {
+        status: MonitorStatus::Up,
+        retries: 1,
+        retry_interval_seconds: Some(20),
+        next_check_at: laravel::now().plus(5.minutes()),
+    })
+    .await?;
+
+    let monitor = check(&app, &monitor).await?;
+    assert_eq!(monitor.status, MonitorStatus::Up);
+    assert_eq!(
+        monitor.next_check_at.as_second(),
+        laravel::now().plus(20.seconds()).timestamp().as_second()
+    );
+
+    // Once the retries are used up the monitor is down and its schedule is left alone...
+    app.travel(20.seconds());
+    let monitor = check(&app, &monitor).await?;
+    assert_eq!(monitor.status, MonitorStatus::Down);
+    assert_eq!(
+        monitor.next_check_at.as_second(),
+        laravel::now().timestamp().as_second()
+    );
 
     Ok(())
 }

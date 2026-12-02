@@ -21,7 +21,7 @@ impl CheckMonitor {
             return Ok(());
         }
 
-        if monitor.probe == Probe::Push && monitors::defer_push_after_maintenance(&mut monitor).await? {
+        if *monitor.probe == Probe::Push && monitors::defer_push_after_maintenance(&mut monitor).await? {
             return Ok(());
         }
 

@@ -5,10 +5,12 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         .create("monitors", |table| {
             table.uuid("id").primary();
             table.string("name");
-            table.jsonb("probe");
+            table.text("probe");
             table.integer("interval_seconds").default(60);
             table.integer("timeout_seconds").default(10);
             table.integer("retries").default(0);
+            table.integer("retry_interval_seconds").nullable();
+            table.integer("reminder_minutes").nullable();
             table.boolean("paused").default(false);
             table.string("status").default("pending");
             table.integer("consecutive_failures").default(0);
@@ -16,6 +18,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.timestamp("next_check_at").use_current();
             table.timestamp("last_checked_at").nullable();
             table.timestamp("status_changed_at").nullable();
+            table.boolean("alert_all_channels").default(true);
             table.timestamps();
 
             table.index(["paused", "next_check_at"]);

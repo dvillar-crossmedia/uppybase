@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::maintenance::{self, Maintenance};
 use crate::actions::uptime::{self, Bucket};
 use crate::http::middleware::host_of;
-use crate::models::{Incident, Monitor, MonitorStatus, Recurrence, StatusPage};
+use crate::models::{Announcement, AnnouncementLevel, Incident, Monitor, MonitorStatus, Recurrence, StatusPage};
 
 const HISTORY_DAYS: i64 = 90;
 const INCIDENT_DAYS: i64 = 14;
@@ -18,6 +18,7 @@ const INCIDENT_DAYS: i64 = 14;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PublicStatus {
     pub overall: Overall,
+    pub announcements: Vec<PublicAnnouncement>,
     pub monitors: Vec<PublicMonitor>,
     pub incidents: Vec<PublicIncident>,
     pub maintenance: Vec<PublicMaintenance>,
@@ -32,6 +33,15 @@ pub enum Overall {
     MajorOutage,
     Maintenance,
     Unknown,
+}
+
+/// What the team is telling visitors right now, newest first. Resolved announcements leave the page.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PublicAnnouncement {
+    pub title: String,
+    pub body: Option<String>,
+    pub level: AnnouncementLevel,
+    pub posted_at: Timestamp,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -94,6 +104,21 @@ async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
     let current = maintenance::current().await?;
     let overall = overall(&monitors, &current);
     let maintenance = planned_maintenance(&monitors).await?;
+    let announcements = page
+        .announcements()
+        .filter(Announcement::resolved_at.is_null())
+        .order_by(Announcement::created_at.desc())
+        .order_by(Announcement::id.desc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|announcement| PublicAnnouncement {
+            title: announcement.title,
+            body: announcement.body,
+            level: announcement.level,
+            posted_at: announcement.created_at,
+        })
+        .collect();
 
     let monitors = monitors
         .into_iter()
@@ -116,6 +141,7 @@ async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
 
     Ok(PublicStatus {
         overall,
+        announcements,
         monitors,
         incidents,
         maintenance,

@@ -27,17 +27,44 @@ pub enum ChannelKind {
     Slack,
     Discord,
     Telegram,
+    Teams,
+    Ntfy,
+    Pagerduty,
     Webhook,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, db::Json)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ChannelConfig {
-    Email { to: String },
-    Slack { webhook_url: String },
-    Discord { webhook_url: String },
-    Telegram { bot_token: String, chat_id: String },
-    Webhook { url: String },
+    Email {
+        to: String,
+    },
+    Slack {
+        webhook_url: String,
+    },
+    Discord {
+        webhook_url: String,
+    },
+    Telegram {
+        bot_token: String,
+        chat_id: String,
+    },
+    Teams {
+        webhook_url: String,
+    },
+    /// `url` is the ntfy server, such as `https://ntfy.sh`.
+    Ntfy {
+        url: String,
+        topic: String,
+        #[serde(default)]
+        access_token: Option<String>,
+    },
+    Pagerduty {
+        routing_key: String,
+    },
+    Webhook {
+        url: String,
+    },
 }
 
 impl ChannelConfig {
@@ -47,6 +74,9 @@ impl ChannelConfig {
             ChannelConfig::Slack { .. } => ChannelKind::Slack,
             ChannelConfig::Discord { .. } => ChannelKind::Discord,
             ChannelConfig::Telegram { .. } => ChannelKind::Telegram,
+            ChannelConfig::Teams { .. } => ChannelKind::Teams,
+            ChannelConfig::Ntfy { .. } => ChannelKind::Ntfy,
+            ChannelConfig::Pagerduty { .. } => ChannelKind::Pagerduty,
             ChannelConfig::Webhook { .. } => ChannelKind::Webhook,
         }
     }

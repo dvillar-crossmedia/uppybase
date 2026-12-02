@@ -21,6 +21,9 @@ pub struct Destination {
     pub url: Option<String>,
     pub bot_token: Option<String>,
     pub chat_id: Option<String>,
+    pub topic: Option<String>,
+    pub access_token: Option<String>,
+    pub routing_key: Option<String>,
 }
 
 pub async fn create(settings: ChannelSettings) -> laravel::Result<NotificationChannel> {
@@ -58,9 +61,18 @@ pub async fn update(
 
 impl Destination {
     pub fn is_empty(&self) -> bool {
-        [&self.to, &self.webhook_url, &self.url, &self.bot_token, &self.chat_id]
-            .iter()
-            .all(|field| field.is_none())
+        [
+            &self.to,
+            &self.webhook_url,
+            &self.url,
+            &self.bot_token,
+            &self.chat_id,
+            &self.topic,
+            &self.access_token,
+            &self.routing_key,
+        ]
+        .iter()
+        .all(|field| field.is_none())
     }
 
     fn config(self, kind: ChannelKind) -> laravel::Result<ChannelConfig> {
@@ -87,6 +99,27 @@ impl Destination {
                 };
 
                 ChannelConfig::Telegram { bot_token, chat_id }
+            }
+            ChannelKind::Teams => ChannelConfig::Teams {
+                webhook_url: self.required_webhook_url()?,
+            },
+            ChannelKind::Ntfy => {
+                let Some(topic) = self.topic else {
+                    invalid!(topic => "The topic field is required.");
+                };
+
+                ChannelConfig::Ntfy {
+                    url: self.url.unwrap_or_else(|| "https://ntfy.sh".into()),
+                    topic,
+                    access_token: self.access_token,
+                }
+            }
+            ChannelKind::Pagerduty => {
+                let Some(routing_key) = self.routing_key else {
+                    invalid!(routing_key => "The integration key field is required.");
+                };
+
+                ChannelConfig::Pagerduty { routing_key }
             }
             ChannelKind::Webhook => {
                 let Some(url) = self.url else {

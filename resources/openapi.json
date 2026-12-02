@@ -40,11 +40,11 @@
         },
         {
             "name": "Status pages",
-            "description": "Public pages that show the state of chosen monitors."
+            "description": "Public pages that show the state of chosen monitors, and the announcements the team posts on them."
         },
         {
             "name": "Notification channels",
-            "description": "Where alerts go. Webhook URLs and bot tokens are secrets: they are stored encrypted, accepted on write and never returned."
+            "description": "Where alerts go. Webhook URLs, tokens and keys are secrets: they are stored encrypted, accepted on write and never returned."
         },
         {
             "name": "Maintenance windows",
@@ -649,6 +649,180 @@
                 }
             }
         },
+        "/api/v1/status-pages/{status_page}/announcements": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/StatusPage"
+                }
+            ],
+            "get": {
+                "tags": ["Status pages"],
+                "operationId": "listAnnouncements",
+                "summary": "List a status page's announcements",
+                "description": "Open and resolved, newest first.",
+                "responses": {
+                    "200": {
+                        "description": "The announcements.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Announcement"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            },
+            "post": {
+                "tags": ["Status pages"],
+                "operationId": "createAnnouncement",
+                "summary": "Post an announcement",
+                "description": "Admins only. The announcement shows at the top of the page straight away.",
+                "requestBody": {
+                    "$ref": "#/components/requestBodies/AnnouncementInput"
+                },
+                "responses": {
+                    "201": {
+                        "description": "The new announcement.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Announcement"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            }
+        },
+        "/api/v1/status-pages/{status_page}/announcements/{announcement}": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/StatusPage"
+                },
+                {
+                    "$ref": "#/components/parameters/Announcement"
+                }
+            ],
+            "get": {
+                "tags": ["Status pages"],
+                "operationId": "getAnnouncement",
+                "summary": "Get an announcement",
+                "responses": {
+                    "200": {
+                        "description": "The announcement.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Announcement"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            },
+            "put": {
+                "tags": ["Status pages"],
+                "operationId": "updateAnnouncement",
+                "summary": "Update or resolve an announcement",
+                "description": "Admins only. `level` and `resolved` keep their current values when left out; `body` is cleared.",
+                "requestBody": {
+                    "$ref": "#/components/requestBodies/AnnouncementInput"
+                },
+                "responses": {
+                    "200": {
+                        "description": "The updated announcement.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Announcement"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            },
+            "delete": {
+                "tags": ["Status pages"],
+                "operationId": "deleteAnnouncement",
+                "summary": "Delete an announcement",
+                "description": "Admins only.",
+                "responses": {
+                    "204": {
+                        "description": "The announcement is gone."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            }
+        },
         "/api/v1/notification-channels": {
             "get": {
                 "tags": ["Notification channels"],
@@ -1219,6 +1393,14 @@
                 "schema": {
                     "$ref": "#/components/schemas/Id"
                 }
+            },
+            "Announcement": {
+                "name": "announcement",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "$ref": "#/components/schemas/Id"
+                }
             }
         },
         "headers": {
@@ -1257,8 +1439,8 @@
                                     "probe": {
                                         "type": "http",
                                         "url": "https://example.com",
-                                        "expected_status": 200,
-                                        "keyword": "Welcome"
+                                        "keyword": "Welcome",
+                                        "accepted_statuses": ["200"]
                                     },
                                     "interval_seconds": 60,
                                     "timeout_seconds": 10,
@@ -1480,6 +1662,34 @@
                         }
                     }
                 }
+            },
+            "AnnouncementInput": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/AnnouncementInput"
+                        },
+                        "examples": {
+                            "post": {
+                                "summary": "Tell visitors about a problem",
+                                "value": {
+                                    "title": "Payments are failing",
+                                    "body": "A payment provider is having an outage. We are following it.",
+                                    "level": "critical"
+                                }
+                            },
+                            "resolve": {
+                                "summary": "Resolve it",
+                                "value": {
+                                    "title": "Payments are back",
+                                    "body": "The provider recovered at 14:05 UTC.",
+                                    "resolved": true
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "responses": {
@@ -1628,6 +1838,8 @@
                     "interval_seconds",
                     "timeout_seconds",
                     "retries",
+                    "retry_interval_seconds",
+                    "reminder_minutes",
                     "paused",
                     "status",
                     "last_checked_at",
@@ -1662,6 +1874,14 @@
                     "retries": {
                         "type": "integer",
                         "description": "Failed checks tolerated before the monitor is marked down."
+                    },
+                    "retry_interval_seconds": {
+                        "type": ["integer", "null"],
+                        "description": "How soon a failed check is tried again while retries remain; `null` waits the normal interval."
+                    },
+                    "reminder_minutes": {
+                        "type": ["integer", "null"],
+                        "description": "How often the alert is repeated while the monitor stays down; `null` alerts once."
                     },
                     "paused": {
                         "type": "boolean"
@@ -1747,13 +1967,19 @@
                     "probe": {
                         "type": "http",
                         "url": "https://example.com",
-                        "expected_status": null,
+                        "method": "GET",
+                        "headers": [],
+                        "body": null,
+                        "auth": null,
+                        "accepted_statuses": [],
                         "keyword": null,
                         "json": null
                     },
                     "interval_seconds": 60,
                     "timeout_seconds": 10,
                     "retries": 0,
+                    "retry_interval_seconds": null,
+                    "reminder_minutes": null,
                     "paused": false,
                     "status": "up",
                     "last_checked_at": "2026-01-31T09:00:00.123456Z",
@@ -1810,6 +2036,18 @@
                         "minimum": 0,
                         "maximum": 10,
                         "default": 0
+                    },
+                    "retry_interval_seconds": {
+                        "type": ["integer", "null"],
+                        "minimum": 10,
+                        "maximum": 3600,
+                        "description": "How soon a failed check is tried again while retries remain. Left out or `null` waits the normal interval."
+                    },
+                    "reminder_minutes": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "maximum": 10080,
+                        "description": "Repeats the alert this often while the monitor stays down. Left out or `null` alerts once."
                     },
                     "tags": {
                         "type": ["array", "null"],
@@ -1944,7 +2182,7 @@
             },
             "HttpProbe": {
                 "type": "object",
-                "description": "Up when a GET of `url` answers as expected.",
+                "description": "Up when a request to `url` answers as expected. Header values, passwords and tokens are secrets: they are stored encrypted, accepted on write and never returned. On update, a header sent without `value`, or an `auth` sent without its password or token, keeps the stored secret.",
                 "required": ["type", "url"],
                 "properties": {
                     "type": {
@@ -1956,9 +2194,44 @@
                         "pattern": "^https?://",
                         "description": "An http or https URL."
                     },
-                    "expected_status": {
-                        "type": ["integer", "null"],
-                        "description": "The status the response must have; `null` accepts any 2xx status."
+                    "method": {
+                        "type": "string",
+                        "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+                        "default": "GET"
+                    },
+                    "headers": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "default": [],
+                        "items": {
+                            "$ref": "#/components/schemas/HttpHeader"
+                        }
+                    },
+                    "body": {
+                        "type": ["string", "null"],
+                        "maxLength": 10000,
+                        "description": "Sent as `application/json` unless a `Content-Type` header says otherwise."
+                    },
+                    "auth": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/HttpAuth"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "accepted_statuses": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "default": [],
+                        "items": {
+                            "type": "string",
+                            "pattern": "^[1-5][0-9]{2}(-[1-5][0-9]{2})?$"
+                        },
+                        "description": "Status codes and inclusive ranges that count as up, such as `401` or `200-299`. Empty accepts any 2xx status.",
+                        "examples": [["200-299", "401"]]
                     },
                     "keyword": {
                         "type": ["string", "null"],
@@ -1973,6 +2246,70 @@
                                 "type": "null"
                             }
                         ]
+                    }
+                }
+            },
+            "HttpHeader": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                    },
+                    "value": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "description": "Never returned. Required for a new header."
+                    }
+                }
+            },
+            "HttpAuth": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/HttpBasicAuth"
+                    },
+                    {
+                        "$ref": "#/components/schemas/HttpBearerAuth"
+                    }
+                ],
+                "discriminator": {
+                    "propertyName": "type",
+                    "mapping": {
+                        "basic": "#/components/schemas/HttpBasicAuth",
+                        "bearer": "#/components/schemas/HttpBearerAuth"
+                    }
+                }
+            },
+            "HttpBasicAuth": {
+                "type": "object",
+                "required": ["type", "username"],
+                "properties": {
+                    "type": {
+                        "const": "basic"
+                    },
+                    "username": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "password": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "description": "Never returned. Left out on update, the stored password is kept while the username stays the same."
+                    }
+                }
+            },
+            "HttpBearerAuth": {
+                "type": "object",
+                "required": ["type"],
+                "properties": {
+                    "type": {
+                        "const": "bearer"
+                    },
+                    "token": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "description": "Never returned. Required on create; left out on update, the stored token is kept."
                     }
                 }
             },
@@ -2417,9 +2754,102 @@
                     }
                 }
             },
+            "AnnouncementLevel": {
+                "type": "string",
+                "enum": ["info", "warning", "critical"]
+            },
+            "Announcement": {
+                "type": "object",
+                "description": "Something the team tells visitors of a status page in its own words. It is shown at the top of the page until it is resolved.",
+                "required": [
+                    "id",
+                    "status_page_id",
+                    "title",
+                    "body",
+                    "level",
+                    "resolved_at",
+                    "created_at",
+                    "updated_at"
+                ],
+                "properties": {
+                    "id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "status_page_id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "body": {
+                        "type": ["string", "null"]
+                    },
+                    "level": {
+                        "$ref": "#/components/schemas/AnnouncementLevel"
+                    },
+                    "resolved_at": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/Timestamp"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "When the announcement was resolved and left the page; `null` while it is shown."
+                    },
+                    "created_at": {
+                        "$ref": "#/components/schemas/Timestamp"
+                    },
+                    "updated_at": {
+                        "$ref": "#/components/schemas/Timestamp"
+                    }
+                },
+                "example": {
+                    "id": "0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c50",
+                    "status_page_id": "0193a4f2-7c1e-7b3a-9d2c-5e8f1a2b3c4e",
+                    "title": "Payments are failing",
+                    "body": "A payment provider is having an outage. We are following it.",
+                    "level": "critical",
+                    "resolved_at": null,
+                    "created_at": "2026-01-02T10:00:00.000000Z",
+                    "updated_at": "2026-01-02T10:00:00.000000Z"
+                }
+            },
+            "AnnouncementInput": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "body": {
+                        "type": ["string", "null"],
+                        "maxLength": 5000,
+                        "description": "Cleared when left out."
+                    },
+                    "level": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/AnnouncementLevel"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "`info` on create when left out; kept on update when left out."
+                    },
+                    "resolved": {
+                        "type": ["boolean", "null"],
+                        "description": "`true` takes the announcement off the page, `false` puts it back. Kept on update when left out."
+                    }
+                }
+            },
             "ChannelKind": {
                 "type": "string",
-                "enum": ["email", "slack", "discord", "telegram", "webhook"]
+                "enum": ["email", "slack", "discord", "telegram", "teams", "ntfy", "pagerduty", "webhook"]
             },
             "NotificationChannel": {
                 "type": "object",
@@ -2440,7 +2870,7 @@
                     },
                     "destination": {
                         "type": "string",
-                        "description": "A hint of where alerts go that reveals no secret: the address for `email`, the chat id for `telegram`, and only the host of the URL for `slack`, `discord` and `webhook`."
+                        "description": "A hint of where alerts go that reveals no secret: the address for `email`, the chat id for `telegram`, only the host of the URL for `slack`, `discord`, `teams`, `ntfy` and `webhook`, and `events.pagerduty.com` for `pagerduty`."
                     },
                     "created_at": {
                         "$ref": "#/components/schemas/Timestamp"
@@ -2461,7 +2891,7 @@
             },
             "NotificationChannelInput": {
                 "type": "object",
-                "description": "The destination fields that count depend on `kind`: `to` for `email`; `webhook_url` for `slack` and `discord`; `bot_token` and `chat_id` for `telegram`; `url` for `webhook`. Fields of other kinds are ignored.",
+                "description": "The destination fields that count depend on `kind`: `to` for `email`; `webhook_url` for `slack`, `discord` and `teams`; `bot_token` and `chat_id` for `telegram`; `topic`, and optionally `url` (the server, `https://ntfy.sh` when left out) and `access_token`, for `ntfy`; `routing_key` for `pagerduty`; `url` for `webhook`. Fields of other kinds are ignored.",
                 "required": ["name", "kind"],
                 "properties": {
                     "name": {
@@ -2501,6 +2931,23 @@
                     "chat_id": {
                         "type": ["string", "null"],
                         "maxLength": 255
+                    },
+                    "topic": {
+                        "type": ["string", "null"],
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_-]+$",
+                        "writeOnly": true
+                    },
+                    "access_token": {
+                        "type": ["string", "null"],
+                        "maxLength": 255,
+                        "writeOnly": true
+                    },
+                    "routing_key": {
+                        "type": ["string", "null"],
+                        "maxLength": 255,
+                        "writeOnly": true,
+                        "description": "The integration key of a PagerDuty Events API v2 integration."
                     }
                 }
             },

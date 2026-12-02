@@ -8,7 +8,22 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.string("slug").unique();
             table.text("description").nullable();
             table.boolean("published").default(true);
+            table.string("custom_domain").nullable().unique();
             table.timestamps();
+        })
+        .await?;
+
+    tx.schema()
+        .create("announcements", |table| {
+            table.uuid("id").primary();
+            table.foreign_uuid("status_page_id").constrained().cascade_on_delete();
+            table.string("title");
+            table.text("body").nullable();
+            table.string("level").default("info");
+            table.timestamp("resolved_at").nullable();
+            table.timestamps();
+
+            table.index(["status_page_id", "resolved_at"]);
         })
         .await?;
 
