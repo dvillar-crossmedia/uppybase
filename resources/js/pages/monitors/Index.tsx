@@ -3,7 +3,7 @@ import { Activity, ChevronRight, Filter, MoreHorizontal, Pause, Play, Plus, Tria
 import type { ReactNode } from 'react';
 
 import { EnvironmentLabel } from '@/components/environment-label';
-import { MonitorFilters, filterHref } from '@/components/monitor-filters';
+import { MonitorFilters, filterHref, inPlace } from '@/components/monitor-filters';
 import { StatusDot, displayStatus, statusLabel, type DisplayStatus } from '@/components/status-dot';
 import { TagList } from '@/components/tag-chip';
 import { Button } from '@/components/ui/button';
@@ -95,15 +95,21 @@ export default function Index({
                         <span className="text-right">{t('monitors.columns.response')}</span>
                         <span className="text-right">{t('monitors.columns.lastCheck')}</span>
                     </div>
-                    {isGrouped ? (
-                        <Sections sections={sections} monitors={monitors} isAdmin={isAdmin} />
-                    ) : (
-                        <ul className="divide-y">
-                            {monitors.map((monitor) => (
-                                <MonitorRow key={monitor.id} monitor={monitor} />
-                            ))}
-                        </ul>
-                    )}
+                    {/* A new filter swaps the rows in place with a short fade; polling keeps the key and stays still. */}
+                    <div
+                        key={filterHref({ group, environment, tag })}
+                        className="animate-in duration-200 fade-in motion-reduce:animate-none"
+                    >
+                        {isGrouped ? (
+                            <Sections sections={sections} monitors={monitors} isAdmin={isAdmin} />
+                        ) : (
+                            <ul className="divide-y">
+                                {monitors.map((monitor) => (
+                                    <MonitorRow key={monitor.id} monitor={monitor} />
+                                ))}
+                            </ul>
+                        )}
+                    </div>
                 </div>
             )}
         </>
@@ -226,7 +232,7 @@ function GroupActions({
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => router.visit(filterHref({ group: group.name }))}>
+                <DropdownMenuItem onSelect={() => router.visit(filterHref({ group: group.name }), inPlace)}>
                     <Filter /> {t('monitors.group.only')}
                 </DropdownMenuItem>
                 {isAdmin && (

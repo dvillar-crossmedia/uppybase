@@ -36,6 +36,9 @@ export function filterHref(filters: Partial<Filters>): string {
     return query === '' ? '/' : `/?${query}`;
 }
 
+/** Changing a filter updates the list where it stands instead of animating in a whole new page. */
+export const inPlace = { preserveScroll: true, preserveState: true } as const;
+
 const pill =
     'inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border px-3 text-xs font-medium text-muted-foreground transition-colors outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
@@ -90,6 +93,7 @@ export function MonitorFilters({ groups, environments, tags, active }: Props) {
                         <Link
                             href="/"
                             preserveScroll
+                            preserveState
                             className="ml-1 rounded-sm text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
                         >
                             {t('monitors.filters.clear')}
@@ -116,7 +120,7 @@ function FilterMenu({
     value: string | null;
     hrefFor: (value: string | null) => string;
 }) {
-    const visit = (next: string | null) => router.visit(hrefFor(next), { preserveScroll: true });
+    const visit = (next: string | null) => router.visit(hrefFor(next), inPlace);
 
     return (
         <DropdownMenu>
@@ -173,6 +177,7 @@ function TagPills({
                 <Link
                     href={hrefFor(name)}
                     preserveScroll
+                    preserveState
                     aria-current={isActive ? 'page' : undefined}
                     className={cn(
                         pill,
