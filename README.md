@@ -92,6 +92,29 @@ docker compose up -d
 
 Migrations run automatically on start.
 
+Every release is published as `ghcr.io/uppybase/uppybase:<version>`, such as `:1.2.3`, with `:1.2` following the newest patch release and `:latest` the newest release. To stay on one version, set it in `.env` and run `docker compose up -d`:
+
+```ini
+UPPYBASE_IMAGE=ghcr.io/uppybase/uppybase:1.2.3
+```
+
+Going back to an older version works the same way, as long as the newer one didn't change the database: migrations only run forward, so restore a [backup](#backups) from before the upgrade otherwise.
+
+### Running without Docker
+
+Each [release](https://github.com/uppybase/uppybase/releases) also has Linux builds for x86_64 and aarch64, with a `checksums.txt` to verify them. An archive holds the `uppybase` binary and the `public/`, `resources/views/` and `storage/` directories it reads, so start it from the extracted directory. You bring PostgreSQL, Redis if your `.env` uses it for the queue, cache or sessions, a `.env` based on the included `.env.example`, and a process manager such as systemd that keeps three processes running: `./uppybase`, `./uppybase queue:work` and `./uppybase schedule:work`. Run `./uppybase migrate --force` on every upgrade before starting them.
+
+### Releasing
+
+Set the new version in `Cargo.toml`, run `cargo check` so `Cargo.lock` follows, commit, and push a tag with the same number:
+
+```shell
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+The [release workflow](.github/workflows/release.yml) builds the image for amd64 and arm64, publishes it, and creates the GitHub release with the Linux builds and generated notes. A tag with a suffix, such as `v1.3.0-rc.1`, becomes a pre-release and leaves `:latest` alone.
+
 ### Backups
 
 All data lives in PostgreSQL, in the `uppybase_postgres` volume. Dump it from the install directory:
