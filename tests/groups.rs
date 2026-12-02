@@ -328,12 +328,13 @@ async fn viewers_cannot_pause_a_group(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
-async fn the_groups_page_lists_every_group_with_its_monitor_count(app: Application) -> laravel::Result<()> {
+async fn the_groups_page_lists_every_group_with_its_monitor_and_paused_counts(app: Application) -> laravel::Result<()> {
     let admin = User::factory().create().await?;
     let acme = create!(MonitorGroup::factory() { name: "Acme" }).await?;
     create!(MonitorGroup::factory() { name: "Unused" }).await?;
     create!(Monitor::factory() { group_id: Some(acme.id) }).await?;
-    create!(Monitor::factory() { group_id: Some(acme.id) }).await?;
+    create!(Monitor::factory().paused() { group_id: Some(acme.id) }).await?;
+    Monitor::factory().paused().create().await?;
 
     app.get("/settings/groups")
         .acting_as(&admin)
@@ -343,6 +344,7 @@ async fn the_groups_page_lists_every_group_with_its_monitor_count(app: Applicati
         .has_count("groups", 2)
         .equals("groups.0.name", "Acme")
         .equals("groups.0.monitors_count", 2)
+        .equals("groups.0.paused_count", 1)
         .equals("groups.1.name", "Unused")
         .equals("groups.1.monitors_count", 0);
 

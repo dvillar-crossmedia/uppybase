@@ -1,9 +1,10 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { Layers } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { Layers, Pencil, Trash2 } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Field } from '@/components/field';
 import { filterHref } from '@/components/monitor-filters';
+import { RowActions } from '@/components/row-actions';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -13,7 +14,6 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,8 +24,8 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    DialogTrigger,
 } from '@/components/ui/dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { AppLayout } from '@/layouts/app-layout';
 import { SettingsLayout } from '@/layouts/settings-layout';
 import { t } from '@/lib/i18n';
@@ -54,15 +54,7 @@ export default function Environments({ environments }: { environments: Environme
             ) : (
                 <ul className="divide-y rounded-xl border bg-card">
                     {environments.map((environment) => (
-                        <li key={environment.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
-                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                                <Layers className="size-4 shrink-0 text-muted-foreground" />
-                                <span className="truncate text-sm font-medium">{environment.name}</span>
-                            </div>
-                            <MonitorCount environment={environment} />
-                            <RenameDialog environment={environment} />
-                            <DeleteEnvironment environment={environment} />
-                        </li>
+                        <EnvironmentRow key={environment.id} environment={environment} />
                     ))}
                 </ul>
             )}
@@ -71,6 +63,36 @@ export default function Environments({ environments }: { environments: Environme
 }
 
 Environments.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
+
+interface DialogControl {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+}
+
+function EnvironmentRow({ environment }: { environment: EnvironmentSummary }) {
+    const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
+    const close = (open: boolean) => !open && setDialog(null);
+
+    return (
+        <li className="flex items-center gap-4 px-5 py-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <Layers className="size-4 shrink-0 text-muted-foreground" />
+                <span className="truncate text-sm font-medium">{environment.name}</span>
+            </div>
+            <MonitorCount environment={environment} />
+            <RowActions label={t('environments.actions', { name: environment.name })}>
+                <DropdownMenuItem onSelect={() => setDialog('rename')}>
+                    <Pencil /> {t('environments.edit')}
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}>
+                    <Trash2 /> {t('environments.delete')}
+                </DropdownMenuItem>
+            </RowActions>
+            <RenameDialog environment={environment} open={dialog === 'rename'} onOpenChange={close} />
+            <DeleteEnvironment environment={environment} open={dialog === 'delete'} onOpenChange={close} />
+        </li>
+    );
+}
 
 function MonitorCount({ environment }: { environment: EnvironmentSummary }) {
     if (environment.monitors_count === 0) {
@@ -90,34 +112,30 @@ function MonitorCount({ environment }: { environment: EnvironmentSummary }) {
     );
 }
 
-function RenameDialog({ environment }: { environment: EnvironmentSummary }) {
-    const [open, setOpen] = useState(false);
+function RenameDialog({ environment, open, onOpenChange }: { environment: EnvironmentSummary } & DialogControl) {
     const form = useForm<{ name: string }>({ name: environment.name });
+    const { setData, clearErrors } = form;
+    const name = environment.name;
+
+    // A rename starts from the environment as it is now, which may have changed since the page first loaded...
+    useEffect(() => {
+        if (open) {
+            clearErrors();
+            setData({ name });
+        }
+    }, [open, name, setData, clearErrors]);
 
     function submit(event: FormEvent) {
         event.preventDefault();
 
         form.put(`/settings/environments/${environment.id}`, {
             preserveScroll: true,
-            onSuccess: () => toggle(false),
+            onSuccess: () => onOpenChange(false),
         });
     }
 
-    function toggle(next: boolean) {
-        setOpen(next);
-        form.clearErrors();
-
-        // A rename starts from the environment as it is now, which may have changed since the page first loaded...
-        form.setData({ name: environment.name });
-    }
-
     return (
-        <Dialog open={open} onOpenChange={toggle}>
-            <DialogTrigger asChild>
-                <Button variant="outline" size="sm">
-                    {t('environments.edit')}
-                </Button>
-            </DialogTrigger>
+        <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{t('environments.form.title')}</DialogTitle>
@@ -151,7 +169,7 @@ function RenameDialog({ environment }: { environment: EnvironmentSummary }) {
     );
 }
 
-function DeleteEnvironment({ environment }: { environment: EnvironmentSummary }) {
+function DeleteEnvironment({ environment, open, onOpenChange }: { environment: EnvironmentSummary } & DialogControl) {
     const count = environment.monitors_count;
     const description =
         count === 0
@@ -161,12 +179,7 @@ function DeleteEnvironment({ environment }: { environment: EnvironmentSummary })
               : t('environments.confirm.other', { count });
 
     return (
-        <AlertDialog>
-            <AlertDialogTrigger asChild>
-                <Button variant="outline" size="sm">
-                    {t('environments.delete')}
-                </Button>
-            </AlertDialogTrigger>
+        <AlertDialog open={open} onOpenChange={onOpenChange}>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>{t('environments.confirm.title', { name: environment.name })}</AlertDialogTitle>

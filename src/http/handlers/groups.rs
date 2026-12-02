@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::actions::groups;
 use crate::http::toast;
-use crate::models::MonitorGroup;
+use crate::models::{Monitor, MonitorGroup};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -24,6 +24,8 @@ pub async fn index() -> laravel::Result<Page> {
         .get()
         .await?;
 
+    let paused = Monitor::query().filter(Monitor::paused.eq(true)).get().await?;
+
     let groups: Vec<Value> = groups
         .iter()
         .map(|group| {
@@ -31,6 +33,7 @@ pub async fn index() -> laravel::Result<Page> {
                 "id": group.id,
                 "name": group.name,
                 "monitors_count": group.monitors.count(),
+                "paused_count": paused.iter().filter(|monitor| monitor.group_id == Some(group.id)).count(),
             })
         })
         .collect();

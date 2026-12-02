@@ -710,8 +710,10 @@
             "title": "Open invitations",
             "expires": "Expires {time}",
             "revoke": "Revoke",
-            "resend": "Resend"
-        }
+            "resend": "Resend",
+            "actions": "Actions for the invitation to {email}"
+        },
+        "actions": "Actions for {name}"
     },
     "tags": {
         "title": "Tags",
@@ -748,7 +750,8 @@
             "one": "1 monitor will lose this tag. The monitor itself is kept.",
             "other": "{count} monitors will lose this tag. The monitors themselves are kept.",
             "submit": "Delete tag"
-        }
+        },
+        "actions": "Actions for {name}"
     },
     "groups": {
         "title": "Groups",
@@ -783,7 +786,10 @@
             "one": "1 monitor will leave this group. The monitor itself is kept and keeps being checked.",
             "other": "{count} monitors will leave this group. The monitors themselves are kept and keep being checked.",
             "submit": "Delete group"
-        }
+        },
+        "actions": "Actions for {name}",
+        "pause": "Pause all monitors",
+        "resume": "Resume all monitors"
     },
     "environments": {
         "title": "Environments",
@@ -813,7 +819,8 @@
             "one": "1 monitor will no longer have an environment. The monitor itself is kept.",
             "other": "{count} monitors will no longer have an environment. The monitors themselves are kept.",
             "submit": "Delete environment"
-        }
+        },
+        "actions": "Actions for {name}"
     },
     "profile": {
         "title": "Profile",

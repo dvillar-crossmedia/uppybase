@@ -1,8 +1,9 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { Check, Plus, Tags as TagsIcon } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { Check, Pencil, Plus, Tags as TagsIcon, Trash2 } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Field } from '@/components/field';
+import { RowActions } from '@/components/row-actions';
 import { TagChip, tagTextColors } from '@/components/tag-chip';
 import {
     AlertDialog,
@@ -13,7 +14,6 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,6 +26,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { AppLayout } from '@/layouts/app-layout';
 import { SettingsLayout } from '@/layouts/settings-layout';
 import { t } from '@/lib/i18n';
@@ -64,20 +65,7 @@ export default function Tags({ tags }: { tags: TagSummary[] }) {
             ) : (
                 <ul className="divide-y rounded-xl border bg-card">
                     {tags.map((tag) => (
-                        <li key={tag.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
-                            <div className="min-w-0 flex-1">
-                                <TagChip color={tag.color}>
-                                    <span className="truncate">{tag.name}</span>
-                                </TagChip>
-                            </div>
-                            <MonitorCount tag={tag} />
-                            <TagDialog tag={tag}>
-                                <Button variant="outline" size="sm">
-                                    {t('tags.edit')}
-                                </Button>
-                            </TagDialog>
-                            <DeleteTag tag={tag} />
-                        </li>
+                        <TagRow key={tag.id} tag={tag} />
                     ))}
                 </ul>
             )}
@@ -86,6 +74,32 @@ export default function Tags({ tags }: { tags: TagSummary[] }) {
 }
 
 Tags.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
+
+function TagRow({ tag }: { tag: TagSummary }) {
+    const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
+    const close = (open: boolean) => !open && setDialog(null);
+
+    return (
+        <li className="flex items-center gap-4 px-5 py-3">
+            <div className="min-w-0 flex-1">
+                <TagChip color={tag.color}>
+                    <span className="truncate">{tag.name}</span>
+                </TagChip>
+            </div>
+            <MonitorCount tag={tag} />
+            <RowActions label={t('tags.actions', { name: tag.name })}>
+                <DropdownMenuItem onSelect={() => setDialog('edit')}>
+                    <Pencil /> {t('tags.edit')}
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}>
+                    <Trash2 /> {t('tags.delete')}
+                </DropdownMenuItem>
+            </RowActions>
+            <TagDialog tag={tag} open={dialog === 'edit'} onOpenChange={close} />
+            <DeleteTag tag={tag} open={dialog === 'delete'} onOpenChange={close} />
+        </li>
+    );
+}
 
 function MonitorCount({ tag }: { tag: TagSummary }) {
     if (tag.monitors_count === 0) {
@@ -107,13 +121,32 @@ function countLabel(count: number): string {
     return count === 1 ? t('tags.count.one') : t('tags.count.other', { count });
 }
 
-/** Creates a tag, or edits the one given; the trigger is whatever button opens it. */
-function TagDialog({ tag, children }: { tag?: TagSummary; children: ReactNode }) {
-    const [open, setOpen] = useState(false);
-    const form = useForm<{ name: string; color: TagColor }>({
-        name: tag?.name ?? '',
-        color: tag?.color ?? 'blue',
-    });
+interface DialogControl {
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+}
+
+/** Creates a tag, or edits the one given. It opens from its trigger, or from a row's menu through `open`. */
+function TagDialog({
+    tag,
+    children,
+    open: controlled,
+    onOpenChange,
+}: { tag?: TagSummary; children?: ReactNode } & DialogControl) {
+    const [inner, setInner] = useState(false);
+    const open = controlled ?? inner;
+    const name = tag?.name ?? '';
+    const color = tag?.color ?? 'blue';
+    const form = useForm<{ name: string; color: TagColor }>({ name, color });
+    const { setData, clearErrors } = form;
+
+    // An edit starts from the tag as it is now, which may have changed since the page first loaded...
+    useEffect(() => {
+        if (open) {
+            clearErrors();
+            setData({ name, color });
+        }
+    }, [open, name, color, setData, clearErrors]);
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -128,16 +161,13 @@ function TagDialog({ tag, children }: { tag?: TagSummary; children: ReactNode })
     }
 
     function toggle(next: boolean) {
-        setOpen(next);
-        form.clearErrors();
-
-        // An edit starts from the tag as it is now, which may have changed since the page first loaded...
-        form.setData({ name: tag?.name ?? '', color: tag?.color ?? 'blue' });
+        setInner(next);
+        onOpenChange?.(next);
     }
 
     return (
         <Dialog open={open} onOpenChange={toggle}>
-            <DialogTrigger asChild>{children}</DialogTrigger>
+            {children && <DialogTrigger asChild>{children}</DialogTrigger>}
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{tag ? t('tags.form.editTitle') : t('tags.form.createTitle')}</DialogTitle>
@@ -235,18 +265,13 @@ function ColorPicker({
     );
 }
 
-function DeleteTag({ tag }: { tag: TagSummary }) {
+function DeleteTag({ tag, open, onOpenChange }: { tag: TagSummary } & DialogControl) {
     const count = tag.monitors_count;
     const description =
         count === 0 ? t('tags.confirm.none') : count === 1 ? t('tags.confirm.one') : t('tags.confirm.other', { count });
 
     return (
-        <AlertDialog>
-            <AlertDialogTrigger asChild>
-                <Button variant="outline" size="sm">
-                    {t('tags.delete')}
-                </Button>
-            </AlertDialogTrigger>
+        <AlertDialog open={open} onOpenChange={onOpenChange}>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>{t('tags.confirm.title', { name: tag.name })}</AlertDialogTitle>

@@ -1,7 +1,8 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { UserPlus } from 'lucide-react';
+import { MailPlus, ShieldOff, Trash2, UserPlus } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
+import { RowActions } from '@/components/row-actions';
 import { CopyField } from '@/components/copy-field';
 import { Field } from '@/components/field';
 import { Segmented } from '@/components/segmented';
@@ -14,7 +15,6 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,6 +28,7 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { AppLayout } from '@/layouts/app-layout';
 import { SettingsLayout } from '@/layouts/settings-layout';
 import { formatRelative } from '@/lib/format';
@@ -83,8 +84,7 @@ export default function Team({ users, invitations }: Props) {
                                 router.put(`/settings/team/${user.id}`, { role }, { preserveScroll: true })
                             }
                         />
-                        {user.id !== current?.id && user.two_factor_confirmed_at && <ResetTwoFactor user={user} />}
-                        {user.id !== current?.id && <RemoveUser user={user} />}
+                        {user.id !== current?.id && <UserActions user={user} />}
                     </li>
                 ))}
             </ul>
@@ -101,30 +101,29 @@ export default function Team({ users, invitations }: Props) {
                                 <span className="text-subtle">
                                     {t('users.invitations.expires', { time: formatRelative(invitation.expires_at) })}
                                 </span>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() =>
-                                        router.post(
-                                            `/settings/invitations/${invitation.id}/resend`,
-                                            {},
-                                            { preserveScroll: true },
-                                        )
-                                    }
-                                >
-                                    {t('users.invitations.resend')}
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() =>
-                                        router.delete(`/settings/invitations/${invitation.id}`, {
-                                            preserveScroll: true,
-                                        })
-                                    }
-                                >
-                                    {t('users.invitations.revoke')}
-                                </Button>
+                                <RowActions label={t('users.invitations.actions', { email: invitation.email })}>
+                                    <DropdownMenuItem
+                                        onSelect={() =>
+                                            router.post(
+                                                `/settings/invitations/${invitation.id}/resend`,
+                                                {},
+                                                { preserveScroll: true },
+                                            )
+                                        }
+                                    >
+                                        <MailPlus /> {t('users.invitations.resend')}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        variant="destructive"
+                                        onSelect={() =>
+                                            router.delete(`/settings/invitations/${invitation.id}`, {
+                                                preserveScroll: true,
+                                            })
+                                        }
+                                    >
+                                        <Trash2 /> {t('users.invitations.revoke')}
+                                    </DropdownMenuItem>
+                                </RowActions>
                             </li>
                         ))}
                     </ul>
@@ -225,14 +224,36 @@ function InviteDialog() {
     );
 }
 
-function ResetTwoFactor({ user }: { user: AuthUser }) {
+interface DialogControl {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+}
+
+function UserActions({ user }: { user: AuthUser }) {
+    const [dialog, setDialog] = useState<'two-factor' | 'remove' | null>(null);
+    const close = (open: boolean) => !open && setDialog(null);
+
     return (
-        <AlertDialog>
-            <AlertDialogTrigger asChild>
-                <Button variant="outline" size="sm">
-                    {t('security.reset.open')}
-                </Button>
-            </AlertDialogTrigger>
+        <>
+            <RowActions label={t('users.actions', { name: user.name })}>
+                {user.two_factor_confirmed_at && (
+                    <DropdownMenuItem onSelect={() => setDialog('two-factor')}>
+                        <ShieldOff /> {t('security.reset.open')}
+                    </DropdownMenuItem>
+                )}
+                <DropdownMenuItem variant="destructive" onSelect={() => setDialog('remove')}>
+                    <Trash2 /> {t('users.remove')}
+                </DropdownMenuItem>
+            </RowActions>
+            <ResetTwoFactor user={user} open={dialog === 'two-factor'} onOpenChange={close} />
+            <RemoveUser user={user} open={dialog === 'remove'} onOpenChange={close} />
+        </>
+    );
+}
+
+function ResetTwoFactor({ user, open, onOpenChange }: { user: AuthUser } & DialogControl) {
+    return (
+        <AlertDialog open={open} onOpenChange={onOpenChange}>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>{t('security.reset.title', { name: user.name })}</AlertDialogTitle>
@@ -251,14 +272,9 @@ function ResetTwoFactor({ user }: { user: AuthUser }) {
     );
 }
 
-function RemoveUser({ user }: { user: AuthUser }) {
+function RemoveUser({ user, open, onOpenChange }: { user: AuthUser } & DialogControl) {
     return (
-        <AlertDialog>
-            <AlertDialogTrigger asChild>
-                <Button variant="outline" size="sm">
-                    {t('users.remove')}
-                </Button>
-            </AlertDialogTrigger>
+        <AlertDialog open={open} onOpenChange={onOpenChange}>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>{t('users.confirmTitle', { name: user.name })}</AlertDialogTitle>

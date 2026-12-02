@@ -1,9 +1,10 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { FolderClosed, Plus } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { FolderClosed, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Field } from '@/components/field';
 import { filterHref } from '@/components/monitor-filters';
+import { RowActions } from '@/components/row-actions';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -13,7 +14,6 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,6 +26,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { AppLayout } from '@/layouts/app-layout';
 import { SettingsLayout } from '@/layouts/settings-layout';
 import { t } from '@/lib/i18n';
@@ -33,6 +34,7 @@ import type { MonitorGroup } from '@/types';
 
 interface GroupSummary extends MonitorGroup {
     monitors_count: number;
+    paused_count: number;
 }
 
 const MAX_LENGTH = 64;
@@ -63,19 +65,7 @@ export default function Groups({ groups }: { groups: GroupSummary[] }) {
             ) : (
                 <ul className="divide-y rounded-xl border bg-card">
                     {groups.map((group) => (
-                        <li key={group.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
-                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                                <FolderClosed className="size-4 shrink-0 text-muted-foreground" />
-                                <span className="truncate text-sm font-medium">{group.name}</span>
-                            </div>
-                            <MonitorCount group={group} />
-                            <GroupDialog group={group}>
-                                <Button variant="outline" size="sm">
-                                    {t('groups.edit')}
-                                </Button>
-                            </GroupDialog>
-                            <DeleteGroup group={group} />
-                        </li>
+                        <GroupRow key={group.id} group={group} />
                     ))}
                 </ul>
             )}
@@ -84,6 +74,45 @@ export default function Groups({ groups }: { groups: GroupSummary[] }) {
 }
 
 Groups.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
+
+function GroupRow({ group }: { group: GroupSummary }) {
+    const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
+    const close = (open: boolean) => !open && setDialog(null);
+    const pauseUrl = `/groups/${group.id}/pause`;
+
+    return (
+        <li className="flex items-center gap-4 px-5 py-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <FolderClosed className="size-4 shrink-0 text-muted-foreground" />
+                <span className="truncate text-sm font-medium">{group.name}</span>
+            </div>
+            <MonitorCount group={group} />
+            <RowActions label={t('groups.actions', { name: group.name })}>
+                <DropdownMenuItem
+                    disabled={group.paused_count === group.monitors_count}
+                    onSelect={() => router.post(pauseUrl, {}, { preserveScroll: true })}
+                >
+                    <Pause /> {t('groups.pause')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                    disabled={group.paused_count === 0}
+                    onSelect={() => router.delete(pauseUrl, { preserveScroll: true })}
+                >
+                    <Play /> {t('groups.resume')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setDialog('rename')}>
+                    <Pencil /> {t('groups.edit')}
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}>
+                    <Trash2 /> {t('groups.delete')}
+                </DropdownMenuItem>
+            </RowActions>
+            <GroupDialog group={group} open={dialog === 'rename'} onOpenChange={close} />
+            <DeleteGroup group={group} open={dialog === 'delete'} onOpenChange={close} />
+        </li>
+    );
+}
 
 function MonitorCount({ group }: { group: GroupSummary }) {
     if (group.monitors_count === 0) {
@@ -103,10 +132,31 @@ function MonitorCount({ group }: { group: GroupSummary }) {
     );
 }
 
-/** Creates a group, or renames the one given; the trigger is whatever button opens it. */
-function GroupDialog({ group, children }: { group?: GroupSummary; children: ReactNode }) {
-    const [open, setOpen] = useState(false);
+interface DialogControl {
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+}
+
+/** Creates a group, or renames the one given. It opens from its trigger, or from a row's menu through `open`. */
+function GroupDialog({
+    group,
+    children,
+    open: controlled,
+    onOpenChange,
+}: { group?: GroupSummary; children?: ReactNode } & DialogControl) {
+    const [inner, setInner] = useState(false);
+    const open = controlled ?? inner;
     const form = useForm<{ name: string }>({ name: group?.name ?? '' });
+    const { setData, clearErrors } = form;
+    const name = group?.name ?? '';
+
+    // A rename starts from the group as it is now, which may have changed since the page first loaded...
+    useEffect(() => {
+        if (open) {
+            clearErrors();
+            setData({ name });
+        }
+    }, [open, name, setData, clearErrors]);
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -121,16 +171,13 @@ function GroupDialog({ group, children }: { group?: GroupSummary; children: Reac
     }
 
     function toggle(next: boolean) {
-        setOpen(next);
-        form.clearErrors();
-
-        // A rename starts from the group as it is now, which may have changed since the page first loaded...
-        form.setData({ name: group?.name ?? '' });
+        setInner(next);
+        onOpenChange?.(next);
     }
 
     return (
         <Dialog open={open} onOpenChange={toggle}>
-            <DialogTrigger asChild>{children}</DialogTrigger>
+            {children && <DialogTrigger asChild>{children}</DialogTrigger>}
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{group ? t('groups.form.editTitle') : t('groups.form.createTitle')}</DialogTitle>
@@ -167,7 +214,7 @@ function GroupDialog({ group, children }: { group?: GroupSummary; children: Reac
     );
 }
 
-function DeleteGroup({ group }: { group: GroupSummary }) {
+function DeleteGroup({ group, open, onOpenChange }: { group: GroupSummary } & DialogControl) {
     const count = group.monitors_count;
     const description =
         count === 0
@@ -177,12 +224,7 @@ function DeleteGroup({ group }: { group: GroupSummary }) {
               : t('groups.confirm.other', { count });
 
     return (
-        <AlertDialog>
-            <AlertDialogTrigger asChild>
-                <Button variant="outline" size="sm">
-                    {t('groups.delete')}
-                </Button>
-            </AlertDialogTrigger>
+        <AlertDialog open={open} onOpenChange={onOpenChange}>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>{t('groups.confirm.title', { name: group.name })}</AlertDialogTitle>
