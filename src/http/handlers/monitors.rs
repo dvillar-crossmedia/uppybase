@@ -7,10 +7,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::actions::monitors::{self as monitor_actions, MonitorSettings};
+use crate::actions::tags::TagChoice;
 use crate::actions::uptime::{self, Bucket};
 use crate::http::handlers::heartbeats;
 use crate::http::toast;
-use crate::models::{CheckResult, DnsRecordType, JsonAssertion, Monitor, MonitorStatus, Probe, ProbeKind};
+use crate::models::{
+    CheckResult, DnsRecordType, JsonAssertion, Monitor, MonitorStatus, NotificationChannel, Probe, ProbeKind, Tag,
+};
 
 const BUCKET_SECONDS: i64 = 30 * 60;
 const BUCKETS: i64 = 48;
@@ -39,6 +42,11 @@ impl Range {
 }
 
 #[laravel::query]
+pub struct IndexQuery {
+    tag: Option<String>,
+}
+
+#[laravel::query]
 pub struct ShowQuery {
     range: Option<Range>,
 }
@@ -59,11 +67,22 @@ struct MonitorSummary {
     uptime: Option<f64>,
     avg_response_ms: Option<i64>,
     buckets: Vec<Bucket>,
+    tags: Vec<Tag>,
 }
 
 #[laravel::auth::page(home)]
-pub async fn index() -> laravel::Result<Page> {
-    let monitors = Monitor::query()
+pub async fn index(Query(query): Query<IndexQuery>) -> laravel::Result<Page> {
+    let tags = Tag::query().order_by(Tag::name.asc()).get().await?;
+    // A filter naming a tag that no longer exists shows everything rather than an empty page...
+    let tag = query.tag.filter(|name| tags.iter().any(|tag| &tag.name == name));
+
+    let mut monitors = Monitor::query().with(Monitor::tags);
+
+    if let Some(name) = &tag {
+        monitors = monitors.has_where(Monitor::tags, Tag::name.eq(name));
+    }
+
+    let monitors = monitors
         .order_by(Monitor::name.asc())
         .order_by(Monitor::id.asc())
         .get()
@@ -76,10 +95,11 @@ pub async fn index() -> laravel::Result<Page> {
         .map(|monitor| summarize(&monitor, history.remove(&monitor.id).unwrap_or_default()))
         .collect();
 
-    Ok(inertia::render("monitors/Index", props! { monitors }))
+    Ok(inertia::render("monitors/Index", props! { monitors, tags, tag }))
 }
 
-pub async fn show(monitor: Monitor, Query(query): Query<ShowQuery>) -> laravel::Result<Page> {
+pub async fn show(mut monitor: Monitor, Query(query): Query<ShowQuery>) -> laravel::Result<Page> {
+    monitor.load(Monitor::tags).await?;
     let range = query.range.unwrap_or_default();
     let (bucket_seconds, count) = range.buckets();
 
@@ -138,10 +158,16 @@ pub struct MonitorForm {
     expected: Option<String>,
     #[validate(between(0, 365))]
     min_days_remaining: Option<i64>,
+
+    #[validate(max_items(20))]
+    tags: Option<Vec<TagChoice>>,
+    alert_all_channels: Option<bool>,
+    #[validate(max_items(100))]
+    notification_channel_ids: Option<Vec<Uuid>>,
 }
 
-pub async fn create() -> Page {
-    inertia::render(
+pub async fn create() -> laravel::Result<Page> {
+    Ok(inertia::render(
         "monitors/Create",
         props! {
             monitor => json!({
@@ -150,9 +176,14 @@ pub async fn create() -> Page {
                 "interval_seconds": 60,
                 "timeout_seconds": 10,
                 "retries": 0,
+                "tags": [],
+                "alert_all_channels": true,
+                "notification_channel_ids": [],
             }),
+            tagOptions => Tag::query().order_by(Tag::name.asc()).get().await?,
+            channels => channel_options().await?,
         },
-    )
+    ))
 }
 
 pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
@@ -168,7 +199,8 @@ pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect>
     Ok(redirect!(index))
 }
 
-pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
+pub async fn edit(mut monitor: Monitor) -> laravel::Result<Page> {
+    monitor.load((Monitor::tags, Monitor::notification_channels)).await?;
     let push_url = match &monitor.push_token {
         Some(token) if monitor.probe == Probe::Push => Some(route!(heartbeats::store, token)?),
         _ => None,
@@ -180,6 +212,8 @@ pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
             monitor => form_values(&monitor),
             paused => monitor.paused,
             pushUrl => push_url,
+            tagOptions => Tag::query().order_by(Tag::name.asc()).get().await?,
+            channels => channel_options().await?,
         },
     ))
 }
@@ -194,7 +228,7 @@ pub async fn update(monitor: Monitor, Valid(form): Valid<MonitorForm>) -> larave
 
 pub async fn destroy(monitor: Monitor) -> laravel::Result<Redirect> {
     toast::success("monitor_deleted", &monitor.name)?;
-    monitor.delete().await?;
+    monitor_actions::delete(monitor).await?;
 
     Ok(redirect!(index))
 }
@@ -272,6 +306,9 @@ impl MonitorForm {
             interval_seconds: self.interval_seconds,
             timeout_seconds: self.timeout_seconds,
             retries: self.retries,
+            tags: self.tags.clone(),
+            alert_all_channels: self.alert_all_channels,
+            notification_channel_ids: self.notification_channel_ids.clone(),
         })
     }
 }
@@ -284,6 +321,13 @@ fn form_values(monitor: &Monitor) -> Value {
         "interval_seconds": monitor.interval_seconds,
         "timeout_seconds": monitor.timeout_seconds,
         "retries": monitor.retries,
+        "tags": Tag::sorted(&monitor.tags),
+        "alert_all_channels": monitor.alert_all_channels,
+        "notification_channel_ids": monitor
+            .notification_channels
+            .iter()
+            .map(|channel| channel.id)
+            .collect::<Vec<_>>(),
     });
 
     let probe = match &monitor.probe {
@@ -354,5 +398,14 @@ fn summarize(monitor: &Monitor, buckets: Vec<Bucket>) -> MonitorSummary {
         uptime: (checks > 0).then(|| (checks - failures) as f64 / checks as f64),
         avg_response_ms: (timed_checks > 0).then(|| total_ms / timed_checks),
         buckets,
+        tags: Tag::sorted(&monitor.tags),
     }
+}
+
+async fn channel_options() -> laravel::Result<Vec<NotificationChannel>> {
+    NotificationChannel::query()
+        .order_by(NotificationChannel::name.asc())
+        .order_by(NotificationChannel::id.asc())
+        .get()
+        .await
 }

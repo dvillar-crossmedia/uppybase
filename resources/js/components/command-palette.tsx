@@ -8,6 +8,7 @@ import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 import type { MonitorKind, MonitorStatus } from '@/types';
+import type { Tag } from '@/types/tags';
 
 interface PaletteMonitor {
     id: string;
@@ -16,6 +17,7 @@ interface PaletteMonitor {
     target: string | null;
     status: MonitorStatus;
     paused: boolean;
+    tags: Tag[];
 }
 
 interface PageProps {
@@ -135,7 +137,7 @@ export function CommandPalette() {
                             {monitors.map((monitor, index) => (
                                 <Command.Item
                                     key={monitor.id}
-                                    value={`${monitor.name} ${monitor.target ?? ''} ${index}`}
+                                    value={`${monitor.name} ${monitor.target ?? ''} ${monitor.tags.map((tag) => tag.name).join(' ')} ${index}`}
                                     onSelect={() => run(() => router.visit(`/monitors/${monitor.id}`))}
                                     className={itemClass}
                                 >

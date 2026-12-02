@@ -3,6 +3,8 @@ import { Activity, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { StatusDot, type DisplayStatus } from '@/components/status-dot';
+import { TagFilter } from '@/components/tag-filter';
+import { TagList } from '@/components/tag-chip';
 import { Button } from '@/components/ui/button';
 import { UptimeBar } from '@/components/uptime-bar';
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -11,14 +13,17 @@ import { AppLayout } from '@/layouts/app-layout';
 import { formatDuration, formatRelative, formatUptime } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import type { MonitorSummary } from '@/types';
+import type { Tag } from '@/types/tags';
 
 interface Props {
     monitors: MonitorSummary[];
+    tags: Tag[];
+    tag: string | null;
 }
 
 const columns = 'grid items-center gap-x-6 md:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_4.5rem_4.5rem_5.5rem]';
 
-export default function Index({ monitors }: Props) {
+export default function Index({ monitors, tags, tag }: Props) {
     useLive(['monitors']);
     const isAdmin = useIsAdmin();
 
@@ -33,6 +38,8 @@ export default function Index({ monitors }: Props) {
                     {isAdmin && <NewMonitorButton />}
                 </div>
             </div>
+
+            <TagFilter tags={tags} active={tag} />
 
             {monitors.length === 0 ? (
                 <EmptyState />
@@ -83,6 +90,7 @@ function MonitorRow({ monitor }: { monitor: MonitorSummary }) {
                                 {t('monitors.status.paused')}
                             </span>
                         )}
+                        <TagList tags={monitor.tags} className="min-w-0 flex-nowrap overflow-hidden" />
                     </div>
                     <div className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
                         <span className="text-subtle">{t(`monitors.kind.${monitor.kind}`)}</span>

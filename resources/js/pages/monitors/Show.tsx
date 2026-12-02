@@ -6,6 +6,7 @@ import { bucketLength } from '@/components/bucket-summary';
 import { ResponseChart } from '@/components/response-chart';
 import { Segmented } from '@/components/segmented';
 import { StatusDot, type DisplayStatus } from '@/components/status-dot';
+import { TagList } from '@/components/tag-chip';
 import { Button } from '@/components/ui/button';
 import { UptimeBar } from '@/components/uptime-bar';
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -64,6 +65,7 @@ export default function Show({ monitor, range, results }: Props) {
                         <span className="text-subtle">{t(`monitors.kind.${monitor.kind}`)}</span>
                         {monitor.target && <span className="truncate">{monitor.target}</span>}
                     </p>
+                    <TagList tags={monitor.tags} className="mt-2" />
                 </div>
                 {isAdmin && (
                     <div className="flex items-center gap-2">

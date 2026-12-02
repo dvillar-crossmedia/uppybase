@@ -1,4 +1,4 @@
-use app::models::{ApiKey, CheckResult, Monitor, MonitorStatus, Probe, User};
+use app::models::{ApiKey, CheckResult, Monitor, MonitorStatus, NotificationChannel, Probe, Tag, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -115,6 +115,104 @@ async fn a_monitor_can_be_created_read_updated_and_deleted(app: Application) -> 
     app.delete(&url).token(&token).await.assert_no_content();
     app.assert_database_count("monitors", 0).await;
     app.get(&url).token(&token).await.assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn tags_and_alert_channels_round_trip(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token_for(&user).await?;
+    let pager = NotificationChannel::factory().create().await?;
+
+    let created = app
+        .post("/api/v1/monitors")
+        .token(&token)
+        .json(json!({
+            "name": "Database",
+            "probe": { "type": "ping", "host": "db.internal" },
+            "tags": [{ "name": "production", "color": "pink" }, { "name": "eu" }],
+            "alert_all_channels": false,
+            "notification_channel_ids": [pager.id],
+        }))
+        .await;
+
+    created
+        .assert_created()
+        .assert_json_path("tags.0.name", "eu")
+        .assert_json_path("tags.1.name", "production")
+        .assert_json_path("tags.1.color", "pink")
+        .assert_json_path("alert_all_channels", false)
+        .assert_json_path("notification_channel_ids", json!([pager.id]));
+
+    let monitor = Monitor::query().first_or_fail().await?;
+    let url = format!("/api/v1/monitors/{}", monitor.id);
+
+    app.get("/api/v1/monitors")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("0.alert_all_channels", false)
+        .assert_json_count_at("0.tags", 2);
+
+    app.put(&url)
+        .token(&token)
+        .json(json!({
+            "name": "Database",
+            "probe": { "type": "ping", "host": "db.internal" },
+            "tags": [{ "name": "eu" }],
+            "alert_all_channels": true,
+        }))
+        .await
+        .assert_ok()
+        .assert_json_count_at("tags", 1)
+        .assert_json_path("tags.0.name", "eu")
+        .assert_json_path("alert_all_channels", true)
+        .assert_json_path("notification_channel_ids", json!([pager.id]));
+    app.assert_database_missing("tags", json!({ "name": "production" }))
+        .await;
+
+    app.post("/api/v1/monitors")
+        .token(&token)
+        .json(json!({
+            "name": "Cache",
+            "probe": { "type": "ping", "host": "cache.internal" },
+            "notification_channel_ids": [laravel::str::uuid7()],
+        }))
+        .await
+        .assert_unprocessable();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn clients_that_do_not_know_tags_or_channels_change_neither(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token_for(&user).await?;
+    let pager = NotificationChannel::factory().create().await?;
+    let tag = Tag::factory().create().await?;
+    let monitor = create!(Monitor::factory() { alert_all_channels: false }).await?;
+    monitor.tags().attach(&tag).await?;
+    monitor.notification_channels().attach(&pager).await?;
+
+    app.put(format!("/api/v1/monitors/{}", monitor.id))
+        .token(&token)
+        .json(json!({ "name": "Renamed", "probe": { "type": "ping", "host": "db.internal" } }))
+        .await
+        .assert_ok()
+        .assert_json_path("name", "Renamed")
+        .assert_json_path("tags.0.name", tag.name.clone())
+        .assert_json_path("alert_all_channels", false)
+        .assert_json_path("notification_channel_ids", json!([pager.id]));
+
+    app.post("/api/v1/monitors")
+        .token(&token)
+        .json(json!({ "name": "New", "probe": { "type": "ping", "host": "new.internal" } }))
+        .await
+        .assert_created()
+        .assert_json_path("tags", json!([]))
+        .assert_json_path("alert_all_channels", true)
+        .assert_json_path("notification_channel_ids", json!([]));
 
     Ok(())
 }

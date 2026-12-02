@@ -26,6 +26,14 @@
     --status-maintenance: #a78bfa;
     --status-paused: #64708f;
 
+    /* Tag colors group monitors and never signal state, so they stay clear of the status hues. */
+    --tag-slate: #a3b1cc;
+    --tag-blue: #7cb1fb;
+    --tag-cyan: #4fd8ee;
+    --tag-indigo: #9ea6fa;
+    --tag-pink: #f58cc4;
+    --tag-orange: #fca468;
+
     --radius-sm: 6px;
     --radius-md: 10px;
     --radius-lg: 14px;
@@ -54,4 +62,11 @@
     --status-down: #dc2626;
     --status-maintenance: #7c3aed;
     --status-paused: #7c88a6;
+
+    --tag-slate: #4b587a;
+    --tag-blue: #1d4ed8;
+    --tag-cyan: #0e7490;
+    --tag-indigo: #4338ca;
+    --tag-pink: #be185d;
+    --tag-orange: #c2410c;
 }

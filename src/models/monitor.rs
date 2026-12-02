@@ -1,11 +1,11 @@
 use laravel::db;
-use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{CheckResult, Incident};
+use crate::models::{CheckResult, Incident, NotificationChannel, Tag};
 
 #[model]
 pub struct Monitor {
@@ -31,6 +31,9 @@ pub struct Monitor {
     pub next_check_at: Timestamp,
     pub last_checked_at: Option<Timestamp>,
     pub status_changed_at: Option<Timestamp>,
+    /// When false, only the channels in `notification_channels` are alerted.
+    #[default]
+    pub alert_all_channels: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -38,6 +41,10 @@ pub struct Monitor {
     pub check_results: HasMany<CheckResult>,
     #[has_many]
     pub incidents: HasMany<Incident>,
+    #[belongs_to_many]
+    pub tags: BelongsToMany<Tag>,
+    #[belongs_to_many]
+    pub notification_channels: BelongsToMany<NotificationChannel>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

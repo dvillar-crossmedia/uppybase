@@ -7,7 +7,7 @@ use crate::models::Monitor;
 pub async fn store(mut monitor: Monitor) -> laravel::Result<Json<MonitorResource>> {
     update!(monitor { paused: true }).await?;
 
-    Ok(Json(MonitorResource::new(monitor)?))
+    Ok(Json(MonitorResource::new(monitor).await?))
 }
 
 pub async fn destroy(mut monitor: Monitor) -> laravel::Result<Json<MonitorResource>> {
@@ -17,5 +17,5 @@ pub async fn destroy(mut monitor: Monitor) -> laravel::Result<Json<MonitorResour
     })
     .await?;
 
-    Ok(Json(MonitorResource::new(monitor)?))
+    Ok(Json(MonitorResource::new(monitor).await?))
 }

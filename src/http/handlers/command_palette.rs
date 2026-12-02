@@ -2,7 +2,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use crate::models::{Monitor, MonitorStatus, ProbeKind};
+use crate::models::{Monitor, MonitorStatus, ProbeKind, Tag};
 
 #[derive(Serialize)]
 pub struct PaletteMonitor {
@@ -12,11 +12,13 @@ pub struct PaletteMonitor {
     target: Option<String>,
     status: MonitorStatus,
     paused: bool,
+    tags: Vec<Tag>,
 }
 
 /// Everything the command palette can jump to, fetched when it opens.
 pub async fn show() -> laravel::Result<Json<Vec<PaletteMonitor>>> {
     let monitors = Monitor::query()
+        .with(Monitor::tags)
         .order_by(Monitor::name.asc())
         .order_by(Monitor::id.asc())
         .get()
@@ -29,6 +31,7 @@ pub async fn show() -> laravel::Result<Json<Vec<PaletteMonitor>>> {
             name: monitor.name,
             status: monitor.status,
             paused: monitor.paused,
+            tags: Tag::sorted(&monitor.tags),
         })
         .collect();
 
