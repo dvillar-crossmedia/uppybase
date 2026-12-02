@@ -1,0 +1,57 @@
+/* Dark is the primary theme; light overrides the same semantic tokens. */
+:root,
+[data-theme='dark'] {
+    color-scheme: dark;
+
+    --bg: #0b1020;
+    --surface: #111831;
+    --surface-raised: #182142;
+    --border: #232e52;
+    --border-strong: #34416e;
+
+    --text: #e6ebf8;
+    --text-muted: #94a0c0;
+    --text-subtle: #64708f;
+
+    --brand: #3b82f6;
+    --brand-hover: #60a5fa;
+    --brand-pressed: #2563eb;
+    --brand-soft: rgb(59 130 246 / 0.14);
+    --on-brand: #ffffff;
+
+    /* Status colors are reserved for monitor state and never used decoratively. */
+    --status-up: #34d399;
+    --status-degraded: #fbbf24;
+    --status-down: #f87171;
+    --status-maintenance: #a78bfa;
+    --status-paused: #64708f;
+
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+}
+
+[data-theme='light'] {
+    color-scheme: light;
+
+    --bg: #f7f9fc;
+    --surface: #ffffff;
+    --surface-raised: #eef2f9;
+    --border: #d9e0ee;
+    --border-strong: #b8c3da;
+
+    --text: #0b1020;
+    --text-muted: #4b587a;
+    --text-subtle: #7c88a6;
+
+    --brand: #2563eb;
+    --brand-hover: #1d4ed8;
+    --brand-pressed: #1e40af;
+    --brand-soft: rgb(37 99 235 / 0.1);
+
+    --status-up: #059669;
+    --status-degraded: #d97706;
+    --status-down: #dc2626;
+    --status-maintenance: #7c3aed;
+    --status-paused: #7c88a6;
+}
