@@ -6,6 +6,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
+use crate::http::middleware::host_of;
 use crate::http::toast;
 use crate::models::{Monitor, StatusPage};
 
@@ -23,6 +24,13 @@ pub struct StatusPageForm {
     published: bool,
     #[serde(default)]
     monitor_ids: Vec<Uuid>,
+    #[transform(lowercase)]
+    #[validate(
+        max_length(253),
+        regex(r"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\z")
+            .message("Enter a domain name such as status.example.com, without https://, a path or a port.")
+    )]
+    custom_domain: Option<String>,
 }
 
 pub async fn index() -> laravel::Result<Page> {
@@ -41,6 +49,7 @@ pub async fn index() -> laravel::Result<Page> {
                 "name": page.name,
                 "slug": page.slug,
                 "published": page.published,
+                "custom_domain": page.custom_domain,
                 "monitors_count": page.monitors.count(),
             })
         })
@@ -53,20 +62,23 @@ pub async fn create() -> laravel::Result<Page> {
     Ok(inertia::render(
         "status-pages/Create",
         props! {
-            page => json!({ "name": "", "slug": "", "description": "", "published": true, "monitor_ids": [] }),
+            page => json!({ "name": "", "slug": "", "description": "", "published": true, "monitor_ids": [], "custom_domain": "" }),
             monitors => monitor_options().await?,
+            app_host => host_of(&laravel::config().app.url),
         },
     ))
 }
 
 pub async fn store(Valid(form): Valid<StatusPageForm>) -> laravel::Result<Redirect> {
     form.ensure_slug_is_free(None).await?;
+    form.ensure_domain_is_free(None).await?;
 
     let page = create!(StatusPage {
         name: &form.name,
         slug: &form.slug,
         description: form.description.clone(),
         published: form.published,
+        custom_domain: form.custom_domain.clone(),
     })
     .await?;
 
@@ -96,20 +108,24 @@ pub async fn edit(status_page: StatusPage) -> laravel::Result<Page> {
                 "description": status_page.description,
                 "published": status_page.published,
                 "monitor_ids": monitor_ids,
+                "custom_domain": status_page.custom_domain,
             }),
             monitors => monitor_options().await?,
+            app_host => host_of(&laravel::config().app.url),
         },
     ))
 }
 
 pub async fn update(mut status_page: StatusPage, Valid(form): Valid<StatusPageForm>) -> laravel::Result<Redirect> {
     form.ensure_slug_is_free(Some(status_page.id)).await?;
+    form.ensure_domain_is_free(Some(status_page.id)).await?;
 
     update!(status_page {
         name: &form.name,
         slug: &form.slug,
         description: form.description.clone(),
         published: form.published,
+        custom_domain: form.custom_domain.clone(),
     })
     .await?;
 
@@ -135,6 +151,24 @@ impl StatusPageForm {
 
         if holder.is_some_and(|page| Some(page.id) != own_id) {
             invalid!(slug => "This address is already used by another status page.");
+        }
+
+        Ok(())
+    }
+
+    async fn ensure_domain_is_free(&self, own_id: Option<Uuid>) -> laravel::Result<()> {
+        let Some(domain) = &self.custom_domain else {
+            return Ok(());
+        };
+
+        if *domain == host_of(&laravel::config().app.url) {
+            invalid!(custom_domain => "This is the address of uppybase itself.");
+        }
+
+        let holder = StatusPage::first_where(StatusPage::custom_domain.eq(domain)).await?;
+
+        if holder.is_some_and(|page| Some(page.id) != own_id) {
+            invalid!(custom_domain => "This domain is already used by another status page.");
         }
 
         Ok(())

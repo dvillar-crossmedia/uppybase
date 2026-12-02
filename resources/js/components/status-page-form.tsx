@@ -12,12 +12,18 @@ import type { MonitorOption, StatusPageFormData } from '@/types';
 interface Props {
     page: StatusPageFormData;
     monitors: MonitorOption[];
+    appHost: string;
     submitLabel: string;
 }
 
-export function StatusPageForm({ page, monitors, submitLabel }: Props) {
-    const form = useForm<StatusPageFormData>({ ...page, description: page.description ?? '' });
+export function StatusPageForm({ page, monitors, appHost, submitLabel }: Props) {
+    const form = useForm<StatusPageFormData>({
+        ...page,
+        description: page.description ?? '',
+        custom_domain: page.custom_domain ?? '',
+    });
     const { data, errors } = form;
+    const domain = data.custom_domain?.trim().toLowerCase();
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -112,6 +118,35 @@ export function StatusPageForm({ page, monitors, submitLabel }: Props) {
                             </li>
                         ))}
                     </ul>
+                )}
+            </Section>
+
+            <Section title={t('statusPages.domain.title')} description={t('statusPages.domain.description')}>
+                <Field
+                    name="custom_domain"
+                    label={t('statusPages.domain.label')}
+                    placeholder={t('statusPages.domain.placeholder')}
+                    hint={t('statusPages.domain.hint')}
+                    value={data.custom_domain ?? ''}
+                    error={errors.custom_domain}
+                    onChange={(event) => form.setData('custom_domain', event.target.value)}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="font-mono"
+                />
+                {domain && (
+                    <div className="grid gap-3 rounded-lg border bg-background p-4 text-sm">
+                        <p>
+                            {t('statusPages.domain.address')}{' '}
+                            <span className="font-mono font-medium break-all">https://{domain}</span>
+                        </p>
+                        <div className="grid gap-1.5 text-muted-foreground">
+                            <p className="font-medium text-foreground">{t('statusPages.domain.setupTitle')}</p>
+                            <p>{t('statusPages.domain.dns', { host: appHost })}</p>
+                            <p>{t('statusPages.domain.tls')}</p>
+                            <p>{t('statusPages.domain.fallback', { path: `/status/${data.slug}` })}</p>
+                        </div>
+                    </div>
                 )}
             </Section>
 

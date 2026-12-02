@@ -410,7 +410,19 @@
             "confirmDescription": "Visitors will get a 404 at this address. This cannot be undone.",
             "confirm": "Delete"
         },
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "domain": {
+            "title": "Custom domain",
+            "description": "Optionally serve this page at its own address, such as status.example.com.",
+            "label": "Domain",
+            "placeholder": "status.example.com",
+            "hint": "A host name only, without https://, a path or a port.",
+            "address": "Visitors will find this page at",
+            "setupTitle": "Before the domain works",
+            "dns": "Add a DNS record for the domain: a CNAME pointing to {host}, or an A or AAAA record with this server's IP address.",
+            "tls": "uppybase doesn't issue certificates. The reverse proxy in front of it, such as Caddy, must serve HTTPS for this domain.",
+            "fallback": "{path} keeps working, also while the DNS record isn't in place yet."
+        }
     },
     "maintenance": {
         "title": "Maintenance",

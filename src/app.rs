@@ -1,9 +1,10 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::{SecurityHeaders, TrustHosts};
 use laravel::{Application, inertia, model};
 
 use crate::config::mail::Smtp;
 use crate::config::proxies::Proxies;
-use crate::http::middleware::HandleInertiaRequests;
+use crate::http::middleware::{HandleInertiaRequests, serve_custom_domains};
 use crate::models::User;
 use crate::routes;
 use crate::support::smtp::SmtpTransport;
@@ -28,6 +29,13 @@ pub fn configure() -> ApplicationBuilder {
             if !proxies.list().is_empty() {
                 middleware.trust_proxies(proxies.list());
             }
+
+            // Custom domains take TrustHosts' place, right after SecurityHeaders, so rejections keep those headers.
+            middleware
+                .remove::<TrustHosts>()
+                .remove::<SecurityHeaders>()
+                .prepend(serve_custom_domains)
+                .prepend(SecurityHeaders);
 
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));

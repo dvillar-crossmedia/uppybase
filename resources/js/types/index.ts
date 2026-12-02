@@ -128,6 +128,7 @@ export interface StatusPageSummary {
     slug: string;
     published: boolean;
     monitors_count: number;
+    custom_domain: string | null;
 }
 
 export interface StatusPageFormData {
@@ -137,6 +138,7 @@ export interface StatusPageFormData {
     description: string | null;
     published: boolean;
     monitor_ids: string[];
+    custom_domain: string | null;
 }
 
 export interface MonitorOption {

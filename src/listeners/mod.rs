@@ -1,9 +1,10 @@
 use laravel::event::{Event, listener};
+use laravel::model::{Created, Deleted, Updated};
 
 use crate::actions::alerts::Alert;
 use crate::events::MonitorStatusChanged;
 use crate::jobs::SendAlert;
-use crate::models::{Incident, Monitor, NotificationChannel};
+use crate::models::{Incident, Monitor, NotificationChannel, StatusPage};
 
 /// Each channel gets its own job, so one unreachable channel retries without re-sending to the others.
 #[listener(queued)]
@@ -40,4 +41,20 @@ pub async fn alert_channels(event: Event<MonitorStatusChanged>) -> laravel::Resu
     }
 
     Ok(())
+}
+
+// Every write path, the API's included, changes which page a custom domain serves.
+#[listener]
+pub async fn forget_created_status_page_domains(_event: Event<Created<StatusPage>>) -> laravel::Result<()> {
+    StatusPage::forget_custom_domains().await
+}
+
+#[listener]
+pub async fn forget_updated_status_page_domains(_event: Event<Updated<StatusPage>>) -> laravel::Result<()> {
+    StatusPage::forget_custom_domains().await
+}
+
+#[listener]
+pub async fn forget_deleted_status_page_domains(_event: Event<Deleted<StatusPage>>) -> laravel::Result<()> {
+    StatusPage::forget_custom_domains().await
 }

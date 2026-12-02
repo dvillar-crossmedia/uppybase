@@ -1,9 +1,11 @@
+mod custom_domains;
 mod handle_inertia_requests;
 
 use laravel::auth::Auth;
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 
+pub use custom_domains::{host_of, serve_custom_domains};
 pub use handle_inertia_requests::HandleInertiaRequests;
 
 use crate::models::User;
