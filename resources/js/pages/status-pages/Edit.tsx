@@ -22,9 +22,10 @@ import type { MonitorOption, StatusPageFormData } from '@/types';
 interface Props {
     page: StatusPageFormData & { id: string };
     monitors: MonitorOption[];
+    app_host: string;
 }
 
-export default function Edit({ page, monitors }: Props) {
+export default function Edit({ page, monitors, app_host }: Props) {
     return (
         <FormPage title={t('statusPages.edit_.title')} back={{ href: '/status-pages', label: t('statusPages.back') }}>
             <div className="grid gap-6">
@@ -32,6 +33,7 @@ export default function Edit({ page, monitors }: Props) {
                     key={page.id}
                     page={page}
                     monitors={monitors}
+                    appHost={app_host}
                     submitLabel={t('statusPages.edit_.submit')}
                 />
 

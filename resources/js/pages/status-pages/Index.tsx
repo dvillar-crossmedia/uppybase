@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ExternalLink, PanelTop, Plus } from 'lucide-react';
+import { ExternalLink, Globe, PanelTop, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -45,8 +45,14 @@ export default function Index({ pages }: { pages: StatusPageSummary[] }) {
                                         </span>
                                     )}
                                 </div>
-                                <div className="flex items-center gap-3 font-mono text-xs text-muted-foreground">
+                                <div className="flex flex-wrap items-center gap-x-3 font-mono text-xs text-muted-foreground">
                                     <span>/status/{page.slug}</span>
+                                    {page.custom_domain && (
+                                        <span className="flex items-center gap-1">
+                                            <Globe className="size-3" />
+                                            https://{page.custom_domain}
+                                        </span>
+                                    )}
                                     <span className="text-subtle">
                                         {t('statusPages.monitors', { count: page.monitors_count })}
                                     </span>

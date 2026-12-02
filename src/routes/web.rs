@@ -1,5 +1,7 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
+use laravel::session::StartSession;
 
 use crate::http::handlers::{
     accepted_invitations, api_keys, command_palette, invitations, monitor_pauses, monitors, notification_channel_tests,
@@ -30,7 +32,11 @@ pub fn routes(route: &mut Router) {
         route.middleware(require_admin).group(admin_routes);
     });
 
-    route.get("/status/{status_page:slug}", public_status_pages::show);
+    // Public pages are read-only, so they skip the session rather than store one for every visitor.
+    route
+        .get("/status/{status_page:slug}", public_status_pages::show)
+        .without_middleware::<StartSession>()
+        .without_middleware::<PreventRequestForgery>();
 
     route.fallback(async || laravel::abort(404));
 }
