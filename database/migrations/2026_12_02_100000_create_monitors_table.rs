@@ -1,0 +1,37 @@
+use laravel::db::AnyTransaction;
+
+pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+    tx.schema()
+        .create("monitors", |table| {
+            table.id();
+            table.string("name");
+            table.jsonb("probe");
+            table.integer("interval_seconds").default(60);
+            table.integer("timeout_seconds").default(10);
+            table.integer("retries").default(0);
+            table.boolean("paused").default(false);
+            table.string("status").default("pending");
+            table.integer("consecutive_failures").default(0);
+            table.string("push_token").nullable().unique();
+            table.timestamp("next_check_at").use_current();
+            table.timestamp("last_checked_at").nullable();
+            table.timestamp("status_changed_at").nullable();
+            table.timestamps();
+
+            table.index(["paused", "next_check_at"]);
+        })
+        .await?;
+
+    tx.schema()
+        .create("check_results", |table| {
+            table.id();
+            table.foreign_id("monitor_id").constrained().cascade_on_delete();
+            table.boolean("up");
+            table.integer("response_time_ms").nullable();
+            table.text("message").nullable();
+            table.timestamp("checked_at");
+
+            table.index(["monitor_id", "checked_at"]);
+        })
+        .await
+}

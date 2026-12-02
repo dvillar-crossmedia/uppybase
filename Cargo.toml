@@ -11,12 +11,18 @@ name = "app"
 
 [dependencies]
 laravel-rust = { version = "0.1", features = ["database-postgres", "redis", "sqs"] }
+hickory-resolver = "0.26"
 mimalloc = "0.1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+surge-ping = "0.9"
 thiserror = "2"
-tokio = { version = "1", features = ["fs", "io-util", "macros"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tracing = "0.1"
+webpki-roots = "1"
+x509-parser = "0.18"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]

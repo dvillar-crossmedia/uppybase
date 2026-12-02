@@ -1,0 +1,131 @@
+use laravel::db;
+use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::prelude::*;
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::models::CheckResult;
+
+#[model]
+pub struct Monitor {
+    pub id: i64,
+    pub name: String,
+    pub probe: Probe,
+    #[default]
+    pub interval_seconds: i32,
+    #[default]
+    pub timeout_seconds: i32,
+    /// Failed checks tolerated before the monitor is marked down.
+    #[default]
+    pub retries: i32,
+    #[default]
+    pub paused: bool,
+    #[default]
+    pub status: MonitorStatus,
+    #[default]
+    pub consecutive_failures: i32,
+    #[serde(skip)]
+    pub push_token: Option<String>,
+    #[default]
+    pub next_check_at: Timestamp,
+    pub last_checked_at: Option<Timestamp>,
+    pub status_changed_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[has_many]
+    pub check_results: HasMany<CheckResult>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum MonitorStatus {
+    Pending,
+    Up,
+    Down,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, db::Json)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Probe {
+    Http {
+        url: String,
+        #[serde(default)]
+        expected_status: Option<u16>,
+        #[serde(default)]
+        keyword: Option<String>,
+        #[serde(default)]
+        json: Option<JsonAssertion>,
+    },
+    Tcp {
+        host: String,
+        port: u16,
+    },
+    Ping {
+        host: String,
+    },
+    Dns {
+        hostname: String,
+        record_type: DnsRecordType,
+        #[serde(default)]
+        expected: Option<String>,
+    },
+    /// Down when the TLS certificate is invalid or expires within `min_days_remaining`.
+    Certificate {
+        host: String,
+        port: u16,
+        min_days_remaining: i64,
+    },
+    /// The monitored service reports in itself; silence past the deadline counts as down.
+    Push,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct JsonAssertion {
+    /// Dot-separated path into the response body, such as `services.database.status`.
+    pub path: String,
+    pub equals: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum DnsRecordType {
+    A,
+    Aaaa,
+    Cname,
+    Mx,
+    Ns,
+    Txt,
+}
+
+#[factory(Monitor)]
+pub struct MonitorFactory;
+
+impl MonitorFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Monitor> {
+        let probe = Probe::Http {
+            url: "https://example.com/health".into(),
+            expected_status: None,
+            keyword: None,
+            json: None,
+        };
+
+        create!(Monitor {
+            name: fake.name(),
+            probe,
+            next_check_at: laravel::now(),
+        })
+    }
+
+    pub fn probing(self, probe: Probe) -> Self {
+        self.state(move |monitor, _| monitor.probe(probe.clone()))
+    }
+
+    pub fn push(self) -> Self {
+        self.state(|monitor, _| monitor.probe(Probe::Push).push_token(laravel::str::random(32)))
+    }
+
+    pub fn paused(self) -> Self {
+        self.state(|monitor, _| monitor.paused(true))
+    }
+}
