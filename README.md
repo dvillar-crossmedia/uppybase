@@ -21,6 +21,76 @@ Laravel is accessible, powerful, and provides tools required for large, robust a
 
 Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
 
+## Self-hosting
+
+uppybase runs as five containers: the web app, a queue worker, the scheduler (which starts a check every 5 seconds), PostgreSQL and Redis. A short-lived `migrate` container applies database migrations before the others start. You need Docker with Compose v2.
+
+### Quick install
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/uppybase/uppybase/main/install.sh | sh
+```
+
+The script installs into `~/uppybase`, asks for the port (default `8000`) and the public URL, writes a `.env` with a fresh `APP_KEY` and a random database password, starts the stack and waits until it responds. Then open `<your URL>/setup` to create the admin account.
+
+To skip the questions, set `UPPYBASE_PORT`, `UPPYBASE_URL` and `UPPYBASE_DIR` (pipe into `sh` with the variables after it: `... | UPPYBASE_PORT=9000 sh`). `UPPYBASE_IMAGE` picks another image, and `UPPYBASE_SOURCE=/path/to/checkout` builds the image from a local checkout instead of pulling it.
+
+### Manual install
+
+Copy [`compose.yaml`](compose.yaml) into an empty directory and create a `.env` next to it:
+
+```ini
+APP_URL=https://status.example.com
+APP_PORT=8000
+APP_KEY=           # docker run --rm ghcr.io/uppybase/uppybase key:generate --show
+POSTGRES_PASSWORD= # a long random string of letters and digits
+```
+
+Then run `docker compose up -d`. To build the image yourself, run `docker build -t uppybase:local .` in a checkout and add `UPPYBASE_IMAGE=uppybase:local` to `.env`.
+
+### Configuration
+
+Every variable in `.env` is passed to the app, so the settings in [`.env.example`](.env.example), such as mail and SMS credentials, work there too. Apply changes with `docker compose up -d`.
+
+| Variable | Purpose |
+| --- | --- |
+| `APP_URL` | The public URL people use to reach uppybase. |
+| `APP_PORT` | The host port the web interface is published on. |
+| `APP_KEY` | Encrypts cookies and stored notification-channel secrets. Never change it on an existing install. |
+| `POSTGRES_PASSWORD` | The database password. Set once; the database keeps the first value. |
+| `UPPYBASE_IMAGE` | The image to run (default `ghcr.io/uppybase/uppybase:latest`). |
+
+The database, Redis and driver settings are fixed in `compose.yaml`. The app speaks plain HTTP: put a reverse proxy such as Caddy or nginx in front of it for HTTPS.
+
+Ping monitors use unprivileged ICMP sockets, so the containers run with every Linux capability dropped. `compose.yaml` sets `net.ipv4.ping_group_range` for this.
+
+### Upgrading
+
+Re-run the install command, or from the install directory:
+
+```shell
+docker compose pull
+docker compose up -d
+```
+
+Migrations run automatically on start.
+
+### Backups
+
+All data lives in PostgreSQL, in the `uppybase_postgres` volume. Dump it from the install directory:
+
+```shell
+docker compose exec -T postgres pg_dump -U uppybase -Fc uppybase > uppybase.dump
+```
+
+Restore into a running stack with:
+
+```shell
+docker compose exec -T postgres pg_restore -U uppybase -d uppybase --clean --if-exists < uppybase.dump
+```
+
+Keep `.env` with your backups: without its `APP_KEY`, encrypted values in the dump cannot be read.
+
 ## Code of Conduct
 
 In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).

@@ -1,0 +1,99 @@
+# uppybase: the app, its queue worker and scheduler, PostgreSQL and Redis.
+# Settings live in .env next to this file (install.sh writes it). See README.md, "Self-hosting".
+name: uppybase
+
+x-uppybase: &uppybase
+  image: ${UPPYBASE_IMAGE:-ghcr.io/uppybase/uppybase:latest}
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    INERTIA_SSR: "false"
+    SERVER_HOST: 0.0.0.0
+    SERVER_PORT: "8000"
+    DB_CONNECTION: postgres
+    DATABASE_URL: postgres://uppybase:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/uppybase
+    REDIS_URL: redis://redis:6379
+    QUEUE_CONNECTION: redis
+    CACHE_STORE: redis
+    SESSION_DRIVER: redis
+  volumes:
+    - storage:/app/storage
+  # Ping checks open unprivileged ICMP sockets, so no capabilities are needed. Docker usually
+  # sets this range already; it is pinned here because a missing range makes every ping fail.
+  sysctls:
+    net.ipv4.ping_group_range: "0 2147483647"
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  app:
+    <<: *uppybase
+    ports:
+      - "${APP_PORT:-8000}:8000"
+
+  worker:
+    <<: *uppybase
+    command: queue:work
+    stop_grace_period: 2m
+    healthcheck:
+      disable: true
+
+  scheduler:
+    <<: *uppybase
+    command: schedule:work
+    healthcheck:
+      disable: true
+
+  # Runs pending migrations once per `docker compose up`, before the other containers start.
+  migrate:
+    <<: *uppybase
+    command: migrate --force
+    restart: "no"
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: uppybase
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: uppybase
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uppybase -d uppybase"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres:
+  redis:
+  storage:
