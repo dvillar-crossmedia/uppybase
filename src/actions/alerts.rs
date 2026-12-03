@@ -268,6 +268,7 @@ fn checks(probe: &Probe) -> String {
         Probe::Ping { .. } => "Ping",
         Probe::Dns { .. } => "DNS",
         Probe::Certificate { .. } => "TLS certificate",
+        Probe::Domain { .. } => "Domain registration",
         Probe::Push => return "Push heartbeats".into(),
     };
 

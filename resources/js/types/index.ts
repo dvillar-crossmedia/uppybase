@@ -39,7 +39,7 @@ export interface MonitorEnvironment {
     name: string;
 }
 
-export type MonitorKind = 'http' | 'tcp' | 'ping' | 'dns' | 'certificate' | 'push';
+export type MonitorKind = 'http' | 'tcp' | 'ping' | 'dns' | 'certificate' | 'domain' | 'push';
 
 export interface Bucket {
     /** Unix seconds at which the bucket starts. */

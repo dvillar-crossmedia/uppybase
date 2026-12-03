@@ -125,6 +125,11 @@ pub enum Probe {
         port: u16,
         min_days_remaining: i64,
     },
+    /// Down when the domain's registration runs out within `min_days_remaining`.
+    Domain {
+        domain: String,
+        min_days_remaining: i64,
+    },
     /// The monitored service reports in itself; silence past the deadline counts as down.
     Push,
 }
@@ -137,6 +142,7 @@ pub enum ProbeKind {
     Ping,
     Dns,
     Certificate,
+    Domain,
     Push,
 }
 
@@ -148,6 +154,7 @@ impl Probe {
             Probe::Ping { .. } => ProbeKind::Ping,
             Probe::Dns { .. } => ProbeKind::Dns,
             Probe::Certificate { .. } => ProbeKind::Certificate,
+            Probe::Domain { .. } => ProbeKind::Domain,
             Probe::Push => ProbeKind::Push,
         }
     }
@@ -157,7 +164,7 @@ impl Probe {
         match self {
             Probe::Http(http) => Some(http.url.clone()),
             Probe::Tcp { host, port } | Probe::Certificate { host, port, .. } => Some(format!("{host}:{port}")),
-            Probe::Ping { host } => Some(host.clone()),
+            Probe::Ping { host } | Probe::Domain { domain: host, .. } => Some(host.clone()),
             Probe::Dns {
                 hostname, record_type, ..
             } => Some(format!("{hostname} {}", format!("{record_type:?}").to_uppercase())),

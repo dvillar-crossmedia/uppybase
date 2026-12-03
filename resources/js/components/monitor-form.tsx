@@ -1,5 +1,16 @@
 import { Link, useForm } from '@inertiajs/react';
-import { Cable, Globe, HeartPulse, Plus, Radar, ShieldCheck, Signpost, X, type LucideIcon } from 'lucide-react';
+import {
+    Cable,
+    CalendarClock,
+    Globe,
+    HeartPulse,
+    Plus,
+    Radar,
+    ShieldCheck,
+    Signpost,
+    X,
+    type LucideIcon,
+} from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
 
 import { AlertChannelPicker } from '@/components/alert-channel-picker';
@@ -37,6 +48,7 @@ const kinds: { value: MonitorKind; icon: LucideIcon }[] = [
     { value: 'ping', icon: Radar },
     { value: 'dns', icon: Signpost },
     { value: 'certificate', icon: ShieldCheck },
+    { value: 'domain', icon: CalendarClock },
     { value: 'push', icon: HeartPulse },
 ];
 
@@ -241,6 +253,16 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
                     />
                 )}
 
+                {data.kind === 'domain' && (
+                    <Field
+                        {...text('host')}
+                        label={t('monitors.form.registeredDomain')}
+                        hint={t('monitors.form.registeredDomainHint')}
+                        placeholder="example.com"
+                        className="font-mono"
+                    />
+                )}
+
                 {data.kind === 'dns' && (
                     <>
                         <Field
@@ -270,7 +292,7 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
                     </>
                 )}
 
-                {data.kind === 'certificate' && (
+                {(data.kind === 'certificate' || data.kind === 'domain') && (
                     <Suffixed suffix={t('monitors.form.days')}>
                         <Field {...number('min_days_remaining')} label={t('monitors.form.minDaysRemaining')} />
                     </Suffixed>

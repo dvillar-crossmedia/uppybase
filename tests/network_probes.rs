@@ -118,3 +118,41 @@ async fn an_untrusted_certificate_fails(_app: Application) {
 
     assert!(!outcome.up);
 }
+
+#[laravel::test]
+#[ignore = "requires network access"]
+async fn a_registered_domain_reports_its_expiry(_app: Application) {
+    let outcome = run(Probe::Domain {
+        domain: "example.com".into(),
+        min_days_remaining: 1,
+    })
+    .await;
+
+    assert!(outcome.up, "{:?}", outcome.message);
+    assert!(
+        outcome
+            .message
+            .is_some_and(|message| message.starts_with("Domain registered for"))
+    );
+}
+
+#[laravel::test]
+#[ignore = "requires network access"]
+async fn registries_that_hide_or_lack_expiry_dates_say_so(_app: Application) {
+    for (domain, expected) in [
+        ("sidn.nl", "The .nl registry does not publish expiry dates"),
+        (
+            "denic.de",
+            "The .de registry has no RDAP service, so its expiry dates cannot be looked up",
+        ),
+    ] {
+        let outcome = run(Probe::Domain {
+            domain: domain.into(),
+            min_days_remaining: 1,
+        })
+        .await;
+
+        assert!(!outcome.up);
+        assert_eq!(outcome.message.as_deref(), Some(expected));
+    }
+}

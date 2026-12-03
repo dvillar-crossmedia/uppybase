@@ -406,6 +406,8 @@ async fn probe_secrets_are_never_returned_and_survive_an_update_that_omits_them(
         json!({ "type": "http", "url": "https://example.com", "auth": { "type": "basic", "username": "" } }),
         json!({ "type": "http", "url": "https://example.com", "accepted_statuses": ["99"] }),
         json!({ "type": "http", "url": "https://example.com", "max_redirects": 21 }),
+        json!({ "type": "domain", "domain": "https://example.com", "min_days_remaining": 30 }),
+        json!({ "type": "domain", "domain": "example.com", "min_days_remaining": 900 }),
         json!({
             "type": "http",
             "url": "https://example.com",

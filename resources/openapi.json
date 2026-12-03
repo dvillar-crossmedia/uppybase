@@ -1522,6 +1522,18 @@
                                     "interval_seconds": 3600
                                 }
                             },
+                            "domain": {
+                                "summary": "A domain registration that must run for another month",
+                                "value": {
+                                    "name": "Domain",
+                                    "probe": {
+                                        "type": "domain",
+                                        "domain": "example.com",
+                                        "min_days_remaining": 30
+                                    },
+                                    "interval_seconds": 3600
+                                }
+                            },
                             "push": {
                                 "summary": "A nightly backup job that reports in itself",
                                 "value": {
@@ -2179,6 +2191,9 @@
                         "$ref": "#/components/schemas/CertificateProbe"
                     },
                     {
+                        "$ref": "#/components/schemas/DomainProbe"
+                    },
+                    {
                         "$ref": "#/components/schemas/PushProbe"
                     }
                 ],
@@ -2190,6 +2205,7 @@
                         "ping": "#/components/schemas/PingProbe",
                         "dns": "#/components/schemas/DnsProbe",
                         "certificate": "#/components/schemas/CertificateProbe",
+                        "domain": "#/components/schemas/DomainProbe",
                         "push": "#/components/schemas/PushProbe"
                     }
                 }
@@ -2437,6 +2453,26 @@
                     },
                     "min_days_remaining": {
                         "type": "integer"
+                    }
+                }
+            },
+            "DomainProbe": {
+                "type": "object",
+                "description": "Down when the domain's registration runs out within `min_days_remaining` days. The expiry date comes from the registry over RDAP and is kept for six hours, however often the monitor checks. Registries that do not publish it, such as `.nl`, or that have no RDAP service, such as `.de`, leave the monitor down with a message that says so.",
+                "required": ["type", "domain", "min_days_remaining"],
+                "properties": {
+                    "type": {
+                        "const": "domain"
+                    },
+                    "domain": {
+                        "type": "string",
+                        "maxLength": 253,
+                        "description": "The registered domain, such as `example.com`, not a subdomain."
+                    },
+                    "min_days_remaining": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 365
                     }
                 }
             },

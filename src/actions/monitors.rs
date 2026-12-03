@@ -5,7 +5,7 @@ use laravel::str::Uuid;
 
 use crate::actions::probes::Outcome;
 use crate::actions::tags::{self, TagChoice};
-use crate::actions::{engine, environments, groups, maintenance, rollups};
+use crate::actions::{domains, engine, environments, groups, maintenance, rollups};
 use crate::events::MonitorStatusChanged;
 use crate::events::MonitorStillDown;
 use crate::jobs::CheckMonitor;
@@ -75,6 +75,12 @@ impl MonitorSettings {
             }
             Probe::Ping { host } | Probe::Dns { hostname: host, .. } if host.trim().is_empty() => {
                 Some("The probe needs a host.")
+            }
+            Probe::Domain { domain, .. } if !domains::is_name(domain) => {
+                Some("The probe domain must be a domain name such as example.com.")
+            }
+            Probe::Domain { min_days_remaining, .. } if !(0..=365).contains(min_days_remaining) => {
+                Some("The probe min_days_remaining must be between 0 and 365.")
             }
             _ => None,
         }

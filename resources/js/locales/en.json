@@ -161,6 +161,7 @@
             "ping": "Ping",
             "dns": "DNS",
             "certificate": "TLS",
+            "domain": "Domain",
             "push": "Push"
         },
         "never": "Never",
@@ -188,6 +189,7 @@
             "ping": "Reachability over ICMP",
             "dns": "Records of a domain",
             "certificate": "Expiry of a TLS certificate",
+            "domain": "Expiry of a domain registration",
             "push": "The service reports in itself"
         },
         "form": {
@@ -225,6 +227,8 @@
             "expectedHint": "Leave empty to accept any record.",
             "minDaysRemaining": "Warn when expiring within",
             "days": "days",
+            "registeredDomain": "Domain",
+            "registeredDomainHint": "The registered domain, such as example.com, not a subdomain. Some registries, such as .nl and .de, do not publish expiry dates, so their domains cannot be monitored.",
             "keyword": "Keyword",
             "keywordHint": "Text to look for in the response body.",
             "keywordAbsent": "Must not appear",

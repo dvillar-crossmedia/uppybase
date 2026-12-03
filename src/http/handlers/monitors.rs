@@ -6,6 +6,7 @@ use laravel::validation::{Sometimes, invalid};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::actions::domains;
 use crate::actions::engine;
 use crate::actions::groups;
 use crate::actions::maintenance::{self, Maintenance};
@@ -433,6 +434,18 @@ impl MonitorForm {
                 port: self.port.unwrap_or(443),
                 min_days_remaining: self.min_days_remaining.unwrap_or(14),
             },
+            ProbeKind::Domain => {
+                let domain = self.required_host()?.to_ascii_lowercase();
+
+                if !domains::is_name(&domain) {
+                    invalid!(host => "Enter a domain name such as example.com, without https:// or a path.");
+                }
+
+                Probe::Domain {
+                    domain,
+                    min_days_remaining: self.min_days_remaining.unwrap_or(30),
+                }
+            }
             ProbeKind::Push => Probe::Push,
         };
 
@@ -610,6 +623,10 @@ fn form_values(monitor: &Monitor) -> Value {
         } => {
             json!({ "host": host, "port": port, "min_days_remaining": min_days_remaining })
         }
+        Probe::Domain {
+            domain,
+            min_days_remaining,
+        } => json!({ "host": domain, "min_days_remaining": min_days_remaining }),
         Probe::Push => json!({}),
     };
 

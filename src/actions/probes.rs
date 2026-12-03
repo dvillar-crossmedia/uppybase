@@ -14,6 +14,7 @@ use serde_json::Value;
 use tokio::net::{TcpStream, lookup_host};
 use tokio_rustls::TlsConnector;
 
+use crate::actions::domains;
 use crate::models::{DnsRecordType, HttpAuth, HttpMethod, HttpProbe, Probe};
 
 const SAVED_BODY_CHARS: usize = 4000;
@@ -106,6 +107,10 @@ async fn attempt(probe: &Probe) -> Verdict {
             port,
             min_days_remaining,
         } => certificate(host, *port, *min_days_remaining).await,
+        Probe::Domain {
+            domain,
+            min_days_remaining,
+        } => domain_registration(domain, *min_days_remaining).await,
         Probe::Push => Err("No heartbeat received".into()),
     }
 }
@@ -293,6 +298,21 @@ async fn certificate(host: &str, port: u16, min_days_remaining: i64) -> Verdict 
     }
 
     Ok(Some(format!("Certificate valid for {days_remaining} days")))
+}
+
+async fn domain_registration(domain: &str, min_days_remaining: i64) -> Verdict {
+    let expires_at = domains::expiry(domain).await?;
+    let days_remaining = (expires_at.as_second() - laravel::now().timestamp().as_second()).div_euclid(86_400);
+
+    if days_remaining < 0 {
+        return Err(format!("Domain expired {} days ago", -days_remaining).into());
+    }
+
+    if days_remaining < min_days_remaining {
+        return Err(format!("Domain expires in {days_remaining} days").into());
+    }
+
+    Ok(Some(format!("Domain registered for {days_remaining} more days")))
 }
 
 async fn certificate_expiry(host: &str, port: u16) -> Result<i64, String> {
