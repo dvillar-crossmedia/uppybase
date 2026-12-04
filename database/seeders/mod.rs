@@ -100,6 +100,8 @@ pub async fn demo() -> laravel::Result<()> {
             probe,
             status,
             last_checked_at: laravel::now(),
+            // Uptime is measured from a monitor's creation, so it has to be as old as its history.
+            created_at: laravel::now().minus(HISTORY_DAYS.days()),
             group_id: group,
             environment_id: production,
         })
@@ -169,7 +171,8 @@ impl Outage {
         match self {
             Outage::None => false,
             Outage::Between(from, until) => (until..=from).contains(&minutes_ago),
-            Outage::Flaky => minutes_ago % 97 == 13,
+            // A failed check every eight hours or so, on one day in six, so most days stay clean.
+            Outage::Flaky => minutes_ago % 97 == 13 && (minutes_ago / (24 * 60)) % 6 == 0,
         }
     }
 }
