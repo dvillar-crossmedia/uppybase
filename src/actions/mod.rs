@@ -5,6 +5,7 @@ pub mod domains;
 pub mod engine;
 pub mod environments;
 pub mod groups;
+pub mod hosts;
 pub mod invitations;
 pub mod maintenance;
 pub mod monitors;

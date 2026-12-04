@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use crate::actions::domains;
 use crate::actions::engine;
 use crate::actions::groups;
+use crate::actions::hosts;
 use crate::actions::maintenance::{self, Maintenance};
 use crate::actions::monitors::{self as monitor_actions, MonitorSettings};
 use crate::actions::tags::TagChoice;
@@ -326,7 +327,9 @@ pub async fn create() -> laravel::Result<Page> {
 }
 
 pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
-    let monitor = monitor_actions::create(form.settings()?).await?;
+    let settings = form.settings()?;
+    form.reject_unknown_host(&settings.probe, None).await?;
+    let monitor = monitor_actions::create(settings).await?;
 
     toast::success("monitor_created", &monitor.name)?;
 
@@ -367,7 +370,9 @@ pub async fn edit(mut monitor: Monitor) -> laravel::Result<Page> {
 }
 
 pub async fn update(monitor: Monitor, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
-    let monitor = monitor_actions::update(monitor, form.settings()?).await?;
+    let settings = form.settings()?;
+    form.reject_unknown_host(&settings.probe, Some(&monitor.probe)).await?;
+    let monitor = monitor_actions::update(monitor, settings).await?;
 
     toast::success("monitor_updated", &monitor.name)?;
 
@@ -531,6 +536,23 @@ impl MonitorForm {
         match &self.host {
             Some(host) => Ok(host.clone()),
             None => invalid!(host => "The host field is required."),
+        }
+    }
+
+    // A monitor that already points at the host is left alone, so its other settings stay editable...
+    async fn reject_unknown_host(&self, probe: &Probe, stored: Option<&Probe>) -> laravel::Result<()> {
+        if stored.is_some_and(|stored| stored.target() == probe.target()) {
+            return Ok(());
+        }
+
+        let Some(host) = hosts::unknown(probe).await else {
+            return Ok(());
+        };
+        let message = format!("The host {host} does not exist. Check the address for a typing mistake.");
+
+        match self.kind {
+            ProbeKind::Http => invalid!(url => message),
+            _ => invalid!(host => message),
         }
     }
 
