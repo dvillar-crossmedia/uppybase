@@ -1,18 +1,64 @@
+<p align="center">
+  <img src=".github/assets/hero.png" alt="uppybase: uptime monitoring that runs on your own server. The monitors overview shows each monitor with its last 24 hours, uptime and response time." width="100%">
+</p>
+
 # uppybase
 
 Open-source uptime monitoring that runs on your own server. uppybase checks your websites, servers and scheduled jobs, tells you when one of them stops working, and shows the people who depend on them how things stand.
 
-- **Six kinds of monitor**: HTTP, TCP, ping, DNS, TLS certificate and push (heartbeat) checks, each with its own interval, timeout and retries.
-- **Alerts** by email, Slack, Microsoft Teams, Discord, Telegram, PagerDuty, ntfy or a webhook, to every channel or only the ones a monitor picks.
-- **Public status pages** with 90 days of history, announcements and an optional domain of their own.
-- **Maintenance windows**, once or on a schedule, that pause checks and alerts.
-- **Groups, environments and tags** to keep many monitors in order.
-- **A team** with admin and viewer roles, invitations and two-factor authentication.
-- **A REST API** for everything an admin can set up by hand, described in OpenAPI 3.1.
-
 Your monitors, results and credentials stay in your own database. There is no hosted version and no telemetry.
 
-uppybase is a Rust server, built with Laravel for Rust, with a React interface. It stores its data in PostgreSQL and uses Redis for the queue, the cache and sessions.
+[Install](#install) · [What you get](#what-you-get) · [Self-hosting](#self-hosting) · [REST API](#rest-api) · [Releases](https://github.com/uppybase/uppybase/releases)
+
+## Install
+
+On a server with Docker and Compose v2:
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/uppybase/uppybase/main/install.sh | sh
+```
+
+The script asks for a port and your public URL, starts uppybase and waits until it responds. Open `<your URL>/setup` to create the admin account. [Self-hosting](#self-hosting) covers the manual install, HTTPS, upgrades, backups and running without Docker.
+
+## What you get
+
+### Monitors
+
+<img src=".github/assets/monitor.png" alt="A monitor's page with its status, uptime, average response time, number of checks and a response time chart." width="100%">
+
+- **Seven kinds of check**: HTTP, TCP, ping, DNS, TLS certificate, domain registration and push (heartbeat), each with its own interval, timeout and retries.
+- **Expiry warnings**: a certificate or domain monitor goes down a set number of days before the certificate or registration runs out.
+- **Push monitors for scheduled jobs**: your cron job or backup calls a URL when it finishes, and uppybase alerts you when the call doesn't come.
+- **Retries before an alert**: a monitor is down only after its retries are used up, so one slow response doesn't wake anyone.
+- **Uptime counted from outages**: uptime is the time outside incidents, and a failed check that recovers on a retry doesn't lower it.
+- **Inverted monitors** for something that should stay unreachable, such as a closed port or a retired URL.
+- **Groups, environments and tags** to keep many monitors in order.
+
+### Alerts
+
+- **Eight channels**: email, Slack, Microsoft Teams, Discord, Telegram, PagerDuty, ntfy or a webhook.
+- **Routing per monitor**: alert every channel, or only the ones a monitor picks.
+- **Reminders** while a monitor stays down, at an interval you set.
+- **Maintenance windows**, once or on a schedule, that pause checks and alerts.
+
+### Status pages
+
+<img src=".github/assets/status-page.png" alt="A public status page with the overall state and 90 days of history for each service." width="100%">
+
+- **Public pages** with the current state and 90 days of history for each service.
+- **Announcements** for an outage or planned work.
+- **Your own look**: a logo, a theme and a footer text.
+- **Your own domain**, such as `status.example.com`.
+
+### Team and API
+
+- **A team** with admin and viewer roles, invitations and two-factor authentication.
+- **A REST API** for everything an admin can set up by hand, described in OpenAPI 3.1.
+- **Light and dark** interface.
+
+## How it is built
+
+uppybase is a Rust server, built with Laravel for Rust, with a React interface. It stores its data in PostgreSQL and uses Redis for the queue, the cache and sessions. Releases come as a Docker image for amd64 and arm64 and as Linux builds for x86_64 and aarch64.
 
 ## Self-hosting
 
@@ -20,11 +66,7 @@ uppybase runs as five containers: the web app, a queue worker, the scheduler (wh
 
 ### Quick install
 
-```shell
-curl -fsSL https://raw.githubusercontent.com/uppybase/uppybase/main/install.sh | sh
-```
-
-The script installs into `~/uppybase`, asks for the port (default `8000`) and the public URL, writes a `.env` with a fresh `APP_KEY` and a random database password, starts the stack and waits until it responds. Then open `<your URL>/setup` to create the admin account.
+The [install script](install.sh) installs into `~/uppybase`, asks for the port (default `8000`) and the public URL, writes a `.env` with a fresh `APP_KEY` and a random database password, starts the stack and waits until it responds. Then open `<your URL>/setup` to create the admin account.
 
 To skip the questions, set `UPPYBASE_PORT`, `UPPYBASE_URL` and `UPPYBASE_DIR` (pipe into `sh` with the variables after it: `... | UPPYBASE_PORT=9000 sh`). `UPPYBASE_IMAGE` picks another image, and `UPPYBASE_SOURCE=/path/to/checkout` builds the image from a local checkout instead of pulling it.
 
@@ -97,17 +139,6 @@ Going back to an older version works the same way, as long as the newer one didn
 
 Each [release](https://github.com/uppybase/uppybase/releases) also has Linux builds for x86_64 and aarch64, with a `checksums.txt` to verify them. An archive holds the `uppybase` binary and the `public/`, `resources/views/` and `storage/` directories it reads, so start it from the extracted directory. It needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12) and the system's time zone data, the `tzdata` package, which minimal container images leave out. You bring PostgreSQL, Redis if your `.env` uses it for the queue, cache or sessions, a `.env` based on the included `.env.example`, and a process manager such as systemd that keeps three processes running: `./uppybase`, `./uppybase queue:work` and `./uppybase schedule:work`. Run `./uppybase migrate --force` on every upgrade before starting them.
 
-### Releasing
-
-Set the new version in `Cargo.toml`, run `cargo check` so `Cargo.lock` follows, commit, and push a tag with the same number:
-
-```shell
-git tag v1.2.3
-git push origin v1.2.3
-```
-
-The [release workflow](.github/workflows/release.yml) builds the image for amd64 and arm64, publishes it, and creates the GitHub release with the Linux builds and generated notes. A tag with a suffix, such as `v1.3.0-rc.1`, becomes a pre-release and leaves `:latest` alone.
-
 ### Backups
 
 All data lives in PostgreSQL, in the `uppybase_postgres` volume. Dump it from the install directory:
@@ -130,7 +161,7 @@ Everything an admin sets up can also be scripted through the REST API at `/api/v
 
 ## Contributing
 
-Bug reports and feature requests are welcome in the [issues](https://github.com/uppybase/uppybase/issues). For a larger change, open an issue first so we can agree on the approach before you write the code.
+Bug reports and feature requests are welcome in the [issues](https://github.com/uppybase/uppybase/issues). For a larger change, open an issue first so we can agree on the approach before you write the code. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run uppybase locally and how a release is made.
 
 ## Security vulnerabilities
 
