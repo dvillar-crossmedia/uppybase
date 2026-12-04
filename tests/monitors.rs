@@ -97,6 +97,23 @@ async fn guests_cannot_create_monitors(app: Application) -> laravel::Result<()> 
 }
 
 #[laravel::test]
+async fn a_new_monitor_starts_with_retries_so_one_failed_check_does_not_alert(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.get("/monitors/create")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("monitors/Create")
+        .equals("monitor.interval_seconds", 60)
+        .equals("monitor.timeout_seconds", 10)
+        .equals("monitor.retries", 2)
+        .equals("monitor.retry_interval_seconds", 15);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_http_monitor_can_be_created(app: Application) -> laravel::Result<()> {
     app.freeze_time();
     let user = User::factory().create().await?;
