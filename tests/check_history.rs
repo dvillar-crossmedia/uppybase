@@ -1,6 +1,6 @@
 use app::actions::probes::Outcome;
 use app::actions::{monitors, retention, rollups, uptime};
-use app::models::{CheckResult, Monitor, StatusPage};
+use app::models::{CheckResult, Incident, Monitor, StatusPage};
 use laravel::db;
 use laravel::model::{create, row};
 use laravel::testing::prelude::*;
@@ -190,7 +190,7 @@ async fn a_status_page_keeps_its_history_after_raw_results_are_pruned(app: Appli
         .equals("status.monitors.0.buckets.49.avg_response_ms", 100)
         .equals("status.monitors.0.buckets.89.checks", 1)
         .equals("status.monitors.0.buckets.89.max_response_ms", 200)
-        .equals("status.monitors.0.uptime", 2.0 / 3.0);
+        .equals("status.monitors.0.uptime", 1.0);
 
     Ok(())
 }
@@ -302,6 +302,40 @@ async fn the_rebuild_command_rolls_up_raw_results_inside_the_window(app: Applica
             vec![Rollup::of(three_days_ago.date(), 2, 1, &[80])]
         );
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn downtime_counts_the_part_of_each_incident_since_the_start(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let now = laravel::now();
+    let monitor = Monitor::factory().create().await?;
+    let quiet = Monitor::factory().create().await?;
+
+    create!(Incident {
+        monitor: &monitor,
+        started_at: now.minus(3.days()),
+        resolved_at: now.minus(2.days()),
+    })
+    .await?;
+    create!(Incident {
+        monitor: &monitor,
+        started_at: now.minus(25.hours()),
+        resolved_at: now.minus(24.hours()).plus(30.minutes()),
+    })
+    .await?;
+    create!(Incident {
+        monitor: &monitor,
+        started_at: now.minus(10.minutes()),
+    })
+    .await?;
+
+    let since = now.minus(24.hours()).timestamp().as_second();
+    let downtime = uptime::downtime(&[monitor.id, quiet.id], since).await?;
+
+    assert_eq!(downtime.get(&monitor.id), Some(&(40 * 60)));
+    assert_eq!(downtime.get(&quiet.id), None);
 
     Ok(())
 }

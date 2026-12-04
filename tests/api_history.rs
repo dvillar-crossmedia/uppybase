@@ -217,7 +217,7 @@ async fn uptime_sums_up_a_range_like_the_dashboard(app: Application) -> laravel:
         .assert_json_count_at("buckets", 96)
         .assert_json_path("checks", 3)
         .assert_json_path("failures", 1)
-        .assert_json_path_where("uptime", |uptime: f64| (uptime - 2.0 / 3.0).abs() < 1e-9)
+        .assert_json_path("uptime", 1.0)
         .assert_json_path("avg_response_ms", 200);
 
     app.get(format!("{url}?range=7d"))

@@ -1,6 +1,6 @@
 use app::models::{
-    CheckResult, DnsRecordType, HttpAuth, HttpHeader, HttpMethod, HttpProbe, JsonAssertion, JsonOperator, Monitor,
-    MonitorStatus, Probe, User,
+    CheckResult, DnsRecordType, HttpAuth, HttpHeader, HttpMethod, HttpProbe, Incident, JsonAssertion, JsonOperator,
+    Monitor, MonitorStatus, Probe, User,
 };
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -46,7 +46,7 @@ async fn the_overview_summarizes_the_last_day(app: Application) -> laravel::Resu
         .equals("monitors.0.kind", "http")
         .equals("monitors.0.target", "https://example.com/health")
         .equals("monitors.0.status", "up")
-        .equals("monitors.0.uptime", 0.75)
+        .equals("monitors.0.uptime", 1.0)
         .equals("monitors.0.avg_response_ms", 200)
         .has_count("monitors.0.buckets", 48)
         .missing("monitors.0.push_token");
@@ -109,6 +109,42 @@ async fn a_new_monitor_starts_with_retries_so_one_failed_check_does_not_alert(ap
         .equals("monitor.timeout_seconds", 10)
         .equals("monitor.retries", 2)
         .equals("monitor.retry_interval_seconds", 15);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn uptime_is_the_time_outside_incidents(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let now = laravel::now();
+    let user = User::factory().create().await?;
+    let monitor = create!(Monitor::factory() { created_at: now.minus(10.days()) }).await?;
+    let url = format!("/monitors/{}", monitor.id);
+
+    // A failed check that recovered within the retries never opened an incident.
+    create!(CheckResult::factory() { monitor: &monitor, up: false, checked_at: now.minus(5.hours()) }).await?;
+    create!(CheckResult::factory() { monitor: &monitor, checked_at: now.minus(1.hour()) }).await?;
+
+    app.get(&url)
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("monitor.failures", 1)
+        .equals("monitor.uptime", 1.0);
+
+    // A tenth of a day down. The 24-hour range starts on a bucket edge, so it spans a little under a day.
+    create!(Incident {
+        monitor: &monitor,
+        started_at: now.minus(4.hours()),
+        resolved_at: now.minus(4.hours()).plus(144.minutes()),
+    })
+    .await?;
+
+    app.get(&url)
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .satisfies("monitor.uptime", |uptime: f64| (0.898..=0.9).contains(&uptime));
 
     Ok(())
 }
@@ -379,7 +415,7 @@ async fn the_detail_page_shows_history_and_recent_results(app: Application) -> l
         .equals("range", "7d")
         .equals("monitor.checks", 2)
         .equals("monitor.failures", 1)
-        .equals("monitor.uptime", 0.5)
+        .equals("monitor.uptime", 1.0)
         .has_count("monitor.buckets", 84);
 
     app.get(format!("{url}?range=forever"))

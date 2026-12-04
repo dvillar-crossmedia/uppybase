@@ -6,6 +6,8 @@ use laravel::time::Timestamp;
 use laravel::time::ToSpan;
 use serde::{Deserialize, Serialize};
 
+use crate::models::{Incident, Monitor};
+
 const DAY: i64 = 24 * 60 * 60;
 
 /// One slice of a monitor's history, aligned to the clock so polling never shifts the bars.
@@ -109,8 +111,6 @@ pub async fn daily_history(monitor_ids: &[Uuid], days: i64) -> laravel::Result<H
 pub struct Totals {
     pub checks: i64,
     pub failures: i64,
-    /// The share of checks that passed, from 0 to 1, or `None` without checks.
-    pub uptime: Option<f64>,
     /// The average response time of the passing checks.
     pub avg_response_ms: Option<i64>,
 }
@@ -132,9 +132,72 @@ pub fn totals(buckets: &[Bucket]) -> Totals {
     Totals {
         checks,
         failures,
-        uptime: (checks > 0).then(|| (checks - failures) as f64 / checks as f64),
         avg_response_ms: (timed_checks > 0).then(|| total_ms / timed_checks),
     }
+}
+
+/// Seconds each monitor spent down since `since`, a Unix time, counted from its incidents.
+///
+/// An incident opens once the retries are used up, so a failed check that recovers in time is not downtime.
+pub async fn downtime(monitor_ids: &[Uuid], since: i64) -> laravel::Result<HashMap<Uuid, i64>> {
+    if monitor_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let now = laravel::now().timestamp().as_second();
+    let incidents = Incident::query()
+        .filter(
+            Incident::monitor_id.is_in(monitor_ids.to_vec())
+                & (Incident::resolved_at.is_null() | Incident::resolved_at.gt(Timestamp::from_second(since)?)),
+        )
+        .get()
+        .await?;
+
+    let mut downtime: HashMap<Uuid, i64> = HashMap::new();
+
+    for incident in incidents {
+        let started_at = incident.started_at.as_second().max(since);
+        let ended_at = incident.resolved_at.map_or(now, |resolved_at| resolved_at.as_second());
+
+        *downtime.entry(incident.monitor_id).or_default() += (ended_at - started_at).max(0);
+    }
+
+    Ok(downtime)
+}
+
+/// Downtime of one monitor over the time its buckets cover.
+pub async fn downtime_of(monitor: &Monitor, buckets: &[Bucket]) -> laravel::Result<i64> {
+    let Some(first) = buckets.first() else {
+        return Ok(0);
+    };
+
+    Ok(downtime(&[monitor.id], first.starts_at)
+        .await?
+        .remove(&monitor.id)
+        .unwrap_or(0))
+}
+
+/// When the buckets of a history begin, as a Unix time. Every monitor's buckets cover the same stretch.
+pub fn starts_at(history: &HashMap<Uuid, Vec<Bucket>>) -> i64 {
+    history
+        .values()
+        .find_map(|buckets| buckets.first())
+        .map_or(0, |bucket| bucket.starts_at)
+}
+
+/// The share of the buckets' time that a monitor was not down, from 0 to 1, or `None` without checks.
+///
+/// A monitor younger than the buckets is measured from its creation, so the time before it existed
+/// does not count as uptime.
+pub fn share(monitor: &Monitor, buckets: &[Bucket], down_seconds: i64) -> Option<f64> {
+    if buckets.iter().all(|bucket| bucket.checks == 0) {
+        return None;
+    }
+
+    let since = buckets.first()?.starts_at.max(monitor.created_at.as_second());
+    let observed = (laravel::now().timestamp().as_second() - since).max(1);
+
+    Some(1.0 - down_seconds.min(observed) as f64 / observed as f64)
 }
 
 fn into_history(

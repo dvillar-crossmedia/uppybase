@@ -135,6 +135,7 @@ pub async fn index(Query(query): Query<IndexQuery>) -> laravel::Result<Page> {
         .await?;
     let ids: Vec<Uuid> = monitors.iter().map(|monitor| monitor.id).collect();
     let mut history = uptime::history(&ids, BUCKET_SECONDS, BUCKETS).await?;
+    let downtime = uptime::downtime(&ids, uptime::starts_at(&history)).await?;
     let maintenance = maintenance::current().await?;
     let sections = sections(&monitors, &maintenance);
     let group = group.map(|group| group.name.clone());
@@ -144,8 +145,9 @@ pub async fn index(Query(query): Query<IndexQuery>) -> laravel::Result<Page> {
         .into_iter()
         .map(|monitor| {
             let buckets = history.remove(&monitor.id).unwrap_or_default();
+            let down_seconds = downtime.get(&monitor.id).copied().unwrap_or(0);
 
-            summarize(&monitor, buckets, maintenance.covers(monitor.id))
+            summarize(&monitor, buckets, down_seconds, maintenance.covers(monitor.id))
         })
         .collect();
 
@@ -176,6 +178,7 @@ pub async fn show(mut monitor: Monitor, Query(query): Query<ShowQuery>) -> larav
         .await?
         .remove(&monitor.id)
         .unwrap_or_default();
+    let down_seconds = uptime::downtime_of(&monitor, &buckets).await?;
     let results = monitor
         .check_results()
         .order_by(CheckResult::checked_at.desc())
@@ -207,7 +210,7 @@ pub async fn show(mut monitor: Monitor, Query(query): Query<ShowQuery>) -> larav
     Ok(inertia::render(
         "monitors/Show",
         props! {
-            monitor => summarize(&monitor, buckets, is_under_maintenance),
+            monitor => summarize(&monitor, buckets, down_seconds, is_under_maintenance),
             range,
             results,
             maintenance,
@@ -659,7 +662,7 @@ fn form_values(monitor: &Monitor) -> Value {
     values
 }
 
-fn summarize(monitor: &Monitor, buckets: Vec<Bucket>, is_under_maintenance: bool) -> MonitorSummary {
+fn summarize(monitor: &Monitor, buckets: Vec<Bucket>, down_seconds: i64, is_under_maintenance: bool) -> MonitorSummary {
     let totals = uptime::totals(&buckets);
 
     MonitorSummary {
@@ -675,7 +678,7 @@ fn summarize(monitor: &Monitor, buckets: Vec<Bucket>, is_under_maintenance: bool
         interval_seconds: monitor.interval_seconds,
         checks: totals.checks,
         failures: totals.failures,
-        uptime: totals.uptime,
+        uptime: uptime::share(monitor, &buckets, down_seconds),
         avg_response_ms: totals.avg_response_ms,
         buckets,
         tags: Tag::sorted(&monitor.tags),

@@ -2659,7 +2659,7 @@
                         "type": ["number", "null"],
                         "minimum": 0,
                         "maximum": 1,
-                        "description": "The share of checks that passed, or `null` without checks."
+                        "description": "The share of the range the monitor was not down, or `null` without checks. Downtime runs from the check that marked the monitor down to its recovery, so a failed check that recovers within the retries does not lower it."
                     },
                     "avg_response_ms": {
                         "type": ["integer", "null"],

@@ -101,6 +101,7 @@ async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
     let ids: Vec<Uuid> = monitors.iter().map(|monitor| monitor.id).collect();
 
     let mut history = uptime::daily_history(&ids, HISTORY_DAYS).await?;
+    let downtime = uptime::downtime(&ids, uptime::starts_at(&history)).await?;
     let incidents = recent_incidents(&monitors, &ids).await?;
     let current = maintenance::current().await?;
     let overall = overall(&monitors, &current);
@@ -125,16 +126,15 @@ async fn summarize(page: &StatusPage) -> laravel::Result<PublicStatus> {
         .into_iter()
         .map(|monitor| {
             let buckets = history.remove(&monitor.id).unwrap_or_default();
-            let checks: i64 = buckets.iter().map(|bucket| bucket.checks).sum();
-            let failures: i64 = buckets.iter().map(|bucket| bucket.failures).sum();
+            let down_seconds = downtime.get(&monitor.id).copied().unwrap_or(0);
 
             PublicMonitor {
+                uptime: uptime::share(&monitor, &buckets, down_seconds),
                 group: monitor.group.as_ref().map(|group| group.name.clone()),
                 name: monitor.name,
                 status: monitor.status,
                 paused: monitor.paused,
                 maintenance: current.covers(monitor.id),
-                uptime: (checks > 0).then(|| (checks - failures) as f64 / checks as f64),
                 buckets,
             }
         })

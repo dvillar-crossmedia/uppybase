@@ -33,6 +33,7 @@ pub async fn show(monitor: Monitor, Query(query): Query<UptimeQuery>) -> laravel
         .remove(&monitor.id)
         .unwrap_or_default();
     let totals = uptime::totals(&buckets);
+    let down_seconds = uptime::downtime_of(&monitor, &buckets).await?;
 
     Ok(Json(UptimeResource {
         monitor_id: monitor.id,
@@ -40,7 +41,7 @@ pub async fn show(monitor: Monitor, Query(query): Query<UptimeQuery>) -> laravel
         bucket_seconds,
         checks: totals.checks,
         failures: totals.failures,
-        uptime: totals.uptime,
+        uptime: uptime::share(&monitor, &buckets, down_seconds),
         avg_response_ms: totals.avg_response_ms,
         buckets,
     }))
