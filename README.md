@@ -8,6 +8,9 @@ Open-source uptime monitoring that runs on your own server. uppybase checks your
 
 Your monitors, results and credentials stay in your own database. There is no hosted version and no telemetry.
 
+> [!WARNING]
+> **uppybase is in beta.** So is Laravel for Rust, the framework it is built on. Expect bugs and changes between versions that need a manual step, and keep a [backup](#backups) before you upgrade. Don't make it the only thing watching a service you can't afford to miss. Please report what breaks in the [issues](https://github.com/uppybase/uppybase/issues).
+
 [Install](#install) · [What you get](#what-you-get) · [Self-hosting](#self-hosting) · [REST API](#rest-api) · [Releases](https://github.com/uppybase/uppybase/releases)
 
 ## Install
