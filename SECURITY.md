@@ -1,0 +1,11 @@
+# Security policy
+
+## Supported versions
+
+uppybase is in beta. Security fixes go into the newest release only, so upgrade to it before you report a problem.
+
+## Reporting a vulnerability
+
+Please do not report a security problem in a public issue. Report it privately through [GitHub's security advisories](https://github.com/uppybase/uppybase/security/advisories/new).
+
+Say which version you run, how to reproduce the problem and what someone could do with it. You get an answer within a week. Once a fix is released, the advisory is published and credits you, unless you would rather stay unnamed.
