@@ -94,9 +94,11 @@ Every variable in `.env` is passed to the app, so the settings in [`.env.example
 | --- | --- |
 | `APP_URL` | The public URL people use to reach uppybase. |
 | `APP_PORT` | The host port the web interface is published on. |
-| `APP_KEY` | Encrypts cookies and stored notification-channel secrets. Never change it on an existing install. |
+| `APP_KEY` | Encrypts cookies and stored notification-channel and mail secrets. Never change it on an existing install. |
 | `POSTGRES_PASSWORD` | The database password. Set once; the database keeps the first value. |
 | `UPPYBASE_IMAGE` | The image to run (default `ghcr.io/uppybase/uppybase:latest`). |
+
+Outgoing mail (alert emails, invitations and password resets) is set up in the app: an admin picks SMTP, Resend, Postmark, MailerSend or Mailgun under **Settings > Mail**, enters the sender, and sends a test email. The credentials are stored encrypted with `APP_KEY`. Until something is saved there, mail follows `MAIL_MAILER` and the other `MAIL_*` variables in `.env` (`log` by default, which sends nothing), and removing the saved settings falls back to them.
 
 The database, Redis and driver settings are fixed in `compose.yaml`. The app speaks plain HTTP: put a reverse proxy such as Caddy or nginx in front of it for HTTPS. Then set `TRUSTED_PROXIES` in `.env` to the proxy's address or network (for example `172.16.0.0/12` for a proxy on the same Docker host, or `*` if the proxy overwrites `X-Forwarded-For`), so the app sees the real client address and generates `https://` links.
 
@@ -140,23 +142,49 @@ Going back to an older version works the same way, as long as the newer one didn
 
 ### Running without Docker
 
-Each [release](https://github.com/uppybase/uppybase/releases) also has Linux builds for x86_64 and aarch64, with a `checksums.txt` to verify them. An archive holds the `uppybase` binary and the `public/`, `resources/views/` and `storage/` directories it reads, so start it from the extracted directory. It needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12) and the system's time zone data, the `tzdata` package, which minimal container images leave out. You bring PostgreSQL, Redis if your `.env` uses it for the queue, cache or sessions, a `.env` based on the included `.env.example`, and a process manager such as systemd that keeps three processes running: `./uppybase`, `./uppybase queue:work` and `./uppybase schedule:work`. Run `./uppybase migrate --force` on every upgrade before starting them.
+Each [release](https://github.com/uppybase/uppybase/releases) also has Linux builds for x86_64 and aarch64, with a `checksums.txt` to verify them. An archive holds the `uppybase` binary and the `public/`, `resources/views/` and `storage/` directories it reads, so start it from the extracted directory. It needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12) and the system's time zone data, the `tzdata` package, which minimal container images leave out. You bring PostgreSQL and its client tools for [backups](#without-docker), Redis if your `.env` uses it for the queue, cache or sessions, a `.env` based on the included `.env.example`, and a process manager such as systemd that keeps three processes running: `./uppybase`, `./uppybase queue:work` and `./uppybase schedule:work`. Run `./uppybase migrate --force` on every upgrade before starting them.
 
 ### Backups
 
-All data lives in PostgreSQL, in the `uppybase_postgres` volume. Dump it from the install directory:
+All data lives in PostgreSQL. A backup is a full dump of that database in `pg_dump`'s custom format. Set backups up under **Settings → Backups**:
+
+- **Schedule**: off, daily or weekly at a time of day, and how many backups each destination keeps. Older ones are deleted after a new backup succeeds.
+- **Local disk**: dumps are written to `storage/app/private/backups/`, in the `uppybase_storage` volume with Docker, and can be downloaded from the page. A backup on the same disk as the database does not survive losing that disk, so download them or add a bucket.
+- **S3-compatible bucket**: Amazon S3, Cloudflare R2, MinIO, Backblaze B2 and the like. The access keys are stored encrypted. **Test connection** writes a small file to the saved bucket and removes it again.
+- **Recovery key**: **Show recovery key** shows the installation's `APP_KEY` after you confirm your password, and a two-factor code if you use one. Keep it in a password manager: a restored backup cannot be read without it.
+
+**Back up now** on that page, `POST /api/v1/backups` and the `backup:run` command make one right away:
 
 ```shell
-docker compose exec -T postgres pg_dump -U uppybase -Fc uppybase > uppybase.dump
+docker compose exec worker uppybase backup:run
 ```
 
-Restore into a running stack with:
+The queue worker makes the backups, and the page lists each one with its size, or with the reason it failed. When a backup fails, every admin gets an email saying where and why.
+
+> [!IMPORTANT]
+> A backup does not include `.env`. Keep a copy of it with your backups: what each monitor checks, notification channel destinations, two-factor secrets and the bucket's access keys are encrypted with its `APP_KEY`, and a restored backup is of little use without it.
+
+#### Restoring
+
+Restoring replaces everything in the database with the contents of a dump, so it is a command, not a button. Stop uppybase first, restore, and start it again. For a backup on the local disk:
 
 ```shell
-docker compose exec -T postgres pg_restore -U uppybase -d uppybase --clean --if-exists < uppybase.dump
+docker compose stop app worker scheduler
+docker compose run --rm app backup:restore storage/app/private/backups/uppybase-20260102-020000.dump
+docker compose up -d
 ```
 
-Keep `.env` with your backups: without its `APP_KEY`, encrypted values in the dump cannot be read.
+For a dump you downloaded, mount it into the container:
+
+```shell
+docker compose run --rm -v "$PWD/uppybase.dump:/tmp/uppybase.dump:ro" app backup:restore /tmp/uppybase.dump
+```
+
+The command asks for confirmation; `--force` skips the question in scripts. It runs `pg_restore --clean --if-exists`, and a dump is an ordinary `pg_dump` archive, so `pg_restore` itself can read it too. On a new server, install uppybase with the `.env` of the old one, let it start once so the database exists, and then restore.
+
+#### Without Docker
+
+The image includes PostgreSQL's client tools. When you [run the binary yourself](#running-without-docker), install `pg_dump` and `pg_restore` where `./uppybase queue:work` runs, in a version that is not older than your PostgreSQL server: `pg_dump` refuses to dump a newer server. On Debian and Ubuntu that is the `postgresql-client-18` package from [apt.postgresql.org](https://wiki.postgresql.org/wiki/Apt) for PostgreSQL 18. When the tools are installed but not on the `PATH`, as with Homebrew's `postgresql@18` or Laravel Herd, set `PG_BIN_DIR` in `.env` to the directory that holds them. Until then a backup fails with a message that says which version is missing. Restore with `./uppybase backup:restore <file>`.
 
 ### REST API
 

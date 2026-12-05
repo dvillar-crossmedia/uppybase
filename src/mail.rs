@@ -1,21 +1,27 @@
-use laravel::mail::{Mailable, Message};
+use laravel::mail::{Address, Mailable, Message};
 use laravel::view::{data, view};
 
 use crate::actions::alerts::Alert;
 use crate::http::middleware::host_of;
-use crate::models::Role;
+use crate::models::{MailSettings, Role};
+
+/// The sender an admin chose in the mail settings, or `None` to send from `MAIL_FROM_ADDRESS`.
+pub async fn sender() -> laravel::Result<Option<Address>> {
+    Ok(MailSettings::current().await?.map(|settings| settings.sender()))
+}
 
 /// The link that lets someone who forgot their password choose a new one.
 pub struct ResetPassword {
+    pub sender: Option<Address>,
     pub name: String,
     pub url: String,
 }
 
 impl Mailable for ResetPassword {
     fn build(&self) -> laravel::Result<Message> {
-        let Self { name, url } = self;
+        let Self { name, url, .. } = self;
 
-        Ok(Message::new()
+        Ok(from(&self.sender)
             .subject("Reset your uppybase password")
             .html(view(
                 "mail.reset-password",
@@ -33,6 +39,7 @@ impl Mailable for ResetPassword {
 
 /// An offer to join, with the link that creates the account.
 pub struct TeamInvitation {
+    pub sender: Option<Address>,
     pub inviter: String,
     pub role: Role,
     pub url: String,
@@ -46,7 +53,7 @@ impl Mailable for TeamInvitation {
             Role::Viewer => "a viewer",
         };
 
-        Ok(Message::new()
+        Ok(from(&self.sender)
             .subject("You're invited to uppybase")
             .html(view(
                 "mail.team-invitation",
@@ -63,6 +70,7 @@ impl Mailable for TeamInvitation {
 
 /// What an email notification channel receives: a monitor going down or recovering, or a test.
 pub struct AlertMail {
+    pub sender: Option<Address>,
     pub alert: Alert,
 }
 
@@ -71,13 +79,63 @@ impl Mailable for AlertMail {
         let alert = &self.alert;
         let time = alert.occurred_at.strftime("%-d %b %Y, %H:%M UTC").to_string();
 
-        Ok(Message::new()
+        Ok(from(&self.sender)
             .subject(&alert.title)
             .html(view(
                 "mail.alert",
                 data! { alert, time, installation => installation() },
             ))
             .text(alert.text()))
+    }
+}
+
+/// Proves to an admin that the mail settings deliver.
+pub struct TestMail {
+    pub sender: Option<Address>,
+}
+
+impl Mailable for TestMail {
+    fn build(&self) -> laravel::Result<Message> {
+        Ok(from(&self.sender).subject("Test email from uppybase").text(format!(
+            "If you can read this, uppybase at {} can send email.",
+            installation()
+        )))
+    }
+}
+
+/// Tells the admins a backup did not make it, since nobody watches the backups page every day.
+pub struct BackupFailed {
+    pub sender: Option<Address>,
+    /// Each destination that has no backup, with what went wrong there.
+    pub failures: Vec<(String, String)>,
+}
+
+impl Mailable for BackupFailed {
+    fn build(&self) -> laravel::Result<Message> {
+        let failures = self
+            .failures
+            .iter()
+            .map(|(destination, error)| format!("- {destination}: {error}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        Ok(from(&self.sender)
+            .subject(format!("A backup of uppybase at {} failed", installation()))
+            .text(format!(
+                "A database backup did not complete:\n\n\
+                 {failures}\n\n\
+                 Until one succeeds, the newest backup you can restore is the last one that completed. \
+                 See the list and try again here:\n\
+                 {}/settings/backups",
+                laravel::config().app.url.trim_end_matches('/'),
+            )))
+    }
+}
+
+fn from(sender: &Option<Address>) -> Message {
+    match sender {
+        Some(sender) => Message::new().from(sender.clone()),
+        None => Message::new(),
     }
 }
 

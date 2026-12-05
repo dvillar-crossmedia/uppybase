@@ -1,5 +1,6 @@
 pub mod alerts;
 pub mod announcements;
+pub mod backups;
 pub mod badges;
 pub mod domains;
 pub mod engine;
@@ -7,9 +8,11 @@ pub mod environments;
 pub mod groups;
 pub mod hosts;
 pub mod invitations;
+pub mod mail_settings;
 pub mod maintenance;
 pub mod monitors;
 pub mod notification_channels;
+pub mod onboarding;
 pub mod probes;
 pub mod retention;
 pub mod rollups;

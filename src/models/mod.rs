@@ -1,8 +1,10 @@
 mod announcement;
 mod api_key;
+mod backup;
 mod check_result;
 mod incident;
 mod invitation;
+mod mail_settings;
 mod maintenance_window;
 mod monitor;
 mod monitor_environment;
@@ -14,9 +16,11 @@ mod user;
 
 pub use announcement::{Announcement, AnnouncementFactory, AnnouncementLevel};
 pub use api_key::ApiKey;
+pub use backup::{Backup, BackupDestination, BackupFactory, BackupFrequency, BackupSettings, BackupStatus, S3Config};
 pub use check_result::{CheckResult, CheckResultFactory};
 pub use incident::Incident;
 pub use invitation::Invitation;
+pub use mail_settings::{MailConfig, MailProvider, MailSettings, MailSettingsFactory, MailgunRegion};
 pub use maintenance_window::{
     DayOfWeek, Frequency, FrequencyKind, MaintenanceWindow, MaintenanceWindowFactory, Occurrence, Recurrence,
 };

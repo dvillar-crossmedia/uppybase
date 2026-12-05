@@ -29,7 +29,7 @@
         },
         "setup": {
             "title": "Welcome to uppybase",
-            "description": "Create the admin account for this installation.",
+            "description": "Step 1 of 3. Create the admin account for this installation.",
             "name": "Name",
             "email": "Email",
             "password": "Password",
@@ -65,6 +65,18 @@
             "expiredTitle": "This link no longer works",
             "expiredDescription": "Reset links work once and expire after 60 minutes. Ask for a new one to continue.",
             "requestNew": "Send a new link"
+        },
+        "setupMail": {
+            "title": "Set up email",
+            "description": "Step 2 of 3, optional. uppybase emails invitations, password resets and alerts. You can do this later under Settings.",
+            "submit": "Save and continue",
+            "skip": "Skip for now"
+        },
+        "setupBackups": {
+            "title": "Set up backups",
+            "description": "Step 3 of 3, optional. Choose how often the database is backed up and where the backups go. You can do this later under Settings.",
+            "submit": "Save and finish",
+            "skip": "Skip for now"
         }
     },
     "security": {
@@ -140,7 +152,8 @@
         "title": "Monitors",
         "empty": {
             "title": "No monitors yet",
-            "description": "Monitors you add will show up here with their live status."
+            "description": "Monitors you add will show up here with their live status.",
+            "action": "New monitor"
         },
         "columns": {
             "monitor": "Monitor",
@@ -421,6 +434,10 @@
         "channel_deleted": "{name} deleted",
         "channel_test_sent": "Test notification sent to {name}",
         "channel_test_failed": "Could not reach {name}",
+        "mail_settings_saved": "Mail settings saved",
+        "mail_settings_removed": "Mail settings removed",
+        "mail_test_sent": "Test email sent to {name}",
+        "mail_test_failed": "Could not send the test email",
         "dismiss": "Dismiss",
         "status_page_created": "{name} created",
         "status_page_updated": "{name} saved",
@@ -429,6 +446,9 @@
         "announcement_updated": "{name} saved",
         "announcement_deleted": "{name} deleted",
         "api_key_deleted": "{name} deleted",
+        "backup_started": "Backup started",
+        "backup_refused": "The backup was not started",
+        "backup_settings_updated": "Backup settings saved",
         "user_updated": "{name} updated",
         "user_deleted": "{name} removed",
         "invitation_revoked": "Invitation for {name} revoked",
@@ -453,7 +473,9 @@
         "group_paused": "Every monitor in {name} is paused and will not be checked",
         "group_resumed": "Monitors in {name} resumed",
         "environment_updated": "{name} saved",
-        "environment_deleted": "{name} deleted"
+        "environment_deleted": "{name} deleted",
+        "backup_bucket_reached": "The bucket accepts backups",
+        "backup_bucket_failed": "Could not use the bucket"
     },
     "notifications": {
         "title": "Notifications",
@@ -798,6 +820,81 @@
             "oneOf": "One of"
         }
     },
+    "backups": {
+        "title": "Backups",
+        "description": "A backup is a full dump of the database, which holds everything uppybase stores.",
+        "run": "Back up now",
+        "keyWarning": {
+            "title": "Keep the recovery key with your backups",
+            "body": "A backup does not include .env. What each monitor checks, notification channel destinations and two-factor secrets are encrypted with its APP_KEY, so a restored backup cannot be read without it. Store the key somewhere safe, such as a password manager."
+        },
+        "schedule": {
+            "title": "Schedule",
+            "description": "Backups run on the queue worker, so the app stays responsive while one is made.",
+            "frequency": "Frequency",
+            "off": "Off",
+            "daily": "Daily",
+            "weekly": "Weekly",
+            "weekday": "Day",
+            "time": "Time",
+            "timezone": "Time zone",
+            "keep": "Backups to keep",
+            "keepHint": "Per destination. Older backups are deleted after a new one succeeds."
+        },
+        "destinations": {
+            "title": "Destinations",
+            "local": "Local disk",
+            "localHint": "Stored in storage/app/private/backups on the server, and downloadable from this page.",
+            "s3": "S3-compatible bucket",
+            "s3Hint": "Amazon S3, Cloudflare R2, MinIO, Backblaze B2 and the like.",
+            "bucket": "Bucket",
+            "region": "Region",
+            "endpoint": "Endpoint",
+            "endpointHint": "Leave empty for Amazon S3.",
+            "accessKeyId": "Access key ID",
+            "secretAccessKey": "Secret access key",
+            "secretStored": "Leave empty to keep the stored key.",
+            "pathStyle": "Use path-style URLs",
+            "pathStyleHint": "Needed by MinIO and some other S3-compatible services."
+        },
+        "save": "Save settings",
+        "list": {
+            "title": "Backups",
+            "empty": "No backups yet.",
+            "download": "Download",
+            "restoreHint": "To restore a backup, download it and run uppybase backup:restore <file> on the server."
+        },
+        "destination": {
+            "local": "Local disk",
+            "s3": "S3"
+        },
+        "status": {
+            "pending": "Queued",
+            "running": "Running",
+            "completed": "Completed",
+            "failed": "Failed"
+        },
+        "recoveryKey": {
+            "show": "Show recovery key",
+            "title": "Recovery key",
+            "confirm": "This key decrypts every secret uppybase stores. Confirm it is you before it is shown.",
+            "shown": "This is the APP_KEY of this installation. Store it in a password manager; set it as APP_KEY in .env on the server you restore a backup to.",
+            "password": "Password",
+            "code": "Two-factor code",
+            "codeHint": "From your authenticator app, or a recovery code.",
+            "copy": "Copy recovery key",
+            "cancel": "Cancel",
+            "submit": "Show key",
+            "done": "Done",
+            "tooMany": "Too many attempts. Wait a minute and try again.",
+            "failed": "The key could not be fetched. Reload the page and try again."
+        },
+        "bucketTest": {
+            "title": "Test the bucket",
+            "description": "Writes a small file to the saved bucket and removes it again. Save your settings first.",
+            "run": "Test connection"
+        }
+    },
     "users": {
         "title": "Team",
         "description": "Admins manage everything. Viewers can see the dashboard but change nothing.",
@@ -947,6 +1044,76 @@
         "emailHint": "You log in with this address, and password reset links go to it.",
         "save": "Save"
     },
+    "mail": {
+        "title": "Mail",
+        "description": "How uppybase sends alert emails, invitations and password reset links.",
+        "source": {
+            "app": "Mail is sent with the settings below. They take the place of the mail settings in .env.",
+            "env": "Nothing is stored here, so mail follows .env (MAIL_MAILER={mailer}). Saving this form takes over from it.",
+            "envLog": "Nothing is stored here, so mail follows .env (MAIL_MAILER=log), which writes emails to the log instead of sending them. Saving this form takes over from it."
+        },
+        "provider": {
+            "smtp": "SMTP",
+            "resend": "Resend",
+            "postmark": "Postmark",
+            "mailersend": "MailerSend",
+            "mailgun": "Mailgun"
+        },
+        "providerDescription": {
+            "smtp": "Your own mail server",
+            "resend": "API key",
+            "postmark": "Server API token",
+            "mailersend": "API token",
+            "mailgun": "API key and domain"
+        },
+        "form": {
+            "provider": "Provider",
+            "host": "Host",
+            "port": "Port",
+            "encryption": "Encryption",
+            "noEncryption": "None",
+            "encryptionHint": "STARTTLS usually runs on port 587 and TLS on port 465. Without encryption, passwords and emails cross the network unprotected.",
+            "username": "Username",
+            "usernameHint": "Leave blank for a server that needs no login.",
+            "password": "Password",
+            "keepSecret": "One is stored. Leave blank to keep it.",
+            "active": "Active",
+            "apiKey": {
+                "resend": "API key",
+                "postmark": "Server API token",
+                "mailersend": "API token",
+                "mailgun": "Sending API key"
+            },
+            "apiKeyHint": {
+                "resend": "Create one under API Keys in Resend, with sending access.",
+                "postmark": "Found under API Tokens on your Postmark server.",
+                "mailersend": "Create one for your domain in MailerSend, with sending access.",
+                "mailgun": "Create one under Sending keys for your domain in Mailgun."
+            },
+            "domain": "Sending domain",
+            "domainHint": "The domain as Mailgun lists it.",
+            "region": "Region",
+            "sender": "Sender",
+            "senderDescription": "Who every email comes from. Most providers only send from a domain you have verified with them.",
+            "fromAddress": "From address",
+            "fromName": "From name",
+            "save": "Save"
+        },
+        "test": {
+            "title": "Send a test email",
+            "description": "Sends an email to your own address with the configuration that is active now.",
+            "descriptionUnsaved": "Sends an email to your own address with the saved configuration. Save your changes first to test them.",
+            "send": "Send test email"
+        },
+        "remove": {
+            "title": "Remove these settings",
+            "description": "Forget the provider and sender stored here and follow .env again (MAIL_MAILER={mailer}).",
+            "confirmTitle": "Remove the mail settings?",
+            "confirmDescription": "The stored credentials are deleted and mail follows .env again (MAIL_MAILER={mailer}). This cannot be undone.",
+            "confirm": "Remove",
+            "cancel": "Cancel"
+        }
+    },
     "settings": {
         "title": "Settings",
         "profile": "Profile",
@@ -954,8 +1121,34 @@
         "groups": "Groups",
         "tags": "Tags",
         "environments": "Environments",
+        "mail": "Mail",
+        "backups": "Backups",
         "apiKeys": "API keys",
         "security": "Security",
         "done": "Done"
+    },
+    "onboarding": {
+        "title": "Getting started",
+        "progress": "{done} of {total} done",
+        "dismiss": "Dismiss",
+        "done": "Done",
+        "steps": {
+            "monitor": {
+                "title": "Add your first monitor",
+                "description": "Check a website, port, certificate or anything that can send a heartbeat."
+            },
+            "channel": {
+                "title": "Add a notification channel",
+                "description": "Choose where alerts go when a monitor goes down."
+            },
+            "mail": {
+                "title": "Set up email",
+                "description": "Needed for invitations, password resets and email alerts."
+            },
+            "backups": {
+                "title": "Schedule backups",
+                "description": "Back up the database to this server or to an S3 bucket."
+            }
+        }
     }
 }

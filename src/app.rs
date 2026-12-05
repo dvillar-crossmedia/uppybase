@@ -5,12 +5,11 @@ use laravel::{Application, inertia, model};
 use serde_json::json;
 
 use crate::actions::engine;
-use crate::config::mail::Smtp;
 use crate::config::proxies::Proxies;
 use crate::http::middleware::{HandleInertiaRequests, host_of, serve_custom_domains};
 use crate::models::User;
 use crate::routes;
-use crate::support::smtp::SmtpTransport;
+use crate::support::mailer::ConfigurableTransport;
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -45,6 +44,9 @@ pub fn configure() -> ApplicationBuilder {
             });
         })
         .with_errors(|errors, _| {
+            // A rejected form is flashed to the session as old input; these would sit there in plain text.
+            errors.dont_flash(["api_key", "s3_secret_access_key"]);
+
             // A wrong method is refused before any route matches, so an API client would otherwise get an HTML page.
             // Custom status page domains keep their plain 404s, which say nothing about what the app serves...
             errors.respond(|response, _error, request| {
@@ -74,9 +76,12 @@ pub fn configure() -> ApplicationBuilder {
                 .when(|host| host.is_worker());
         })
         .with_services(|app| {
-            app.mail().extend("smtp", async |app, _mailer| {
-                SmtpTransport::new(app.config().section::<Smtp>())
-            });
+            // Every mailer MAIL_MAILER can name gives way to the mail settings stored in the app, when there are any.
+            for driver in ["log", "smtp", "resend"] {
+                app.mail().extend(driver, async |app, mailer| {
+                    ConfigurableTransport::for_mailer(app.config(), &mailer)
+                });
+            }
         })
 }
 
