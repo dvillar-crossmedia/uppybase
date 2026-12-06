@@ -82,6 +82,8 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
         accepted_statuses: '',
         retry_interval_seconds: '',
         reminder_minutes: '',
+        degraded_after_ms: '',
+        certificate_warning_days: '',
         keyword: '',
         max_redirects: '',
         ignore_tls_errors: false,
@@ -525,6 +527,18 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
                     </div>
                 )}
                 {!isPush && (
+                    <div className="sm:max-w-[calc(50%-0.5rem)]">
+                        <Suffixed suffix={t('monitors.form.milliseconds')}>
+                            <Field
+                                {...number('degraded_after_ms')}
+                                label={t('monitors.form.degradedAfter')}
+                                hint={t('monitors.form.degradedAfterHint')}
+                                min={1}
+                            />
+                        </Suffixed>
+                    </div>
+                )}
+                {!isPush && (
                     <Toggle
                         id="inverted"
                         label={t('monitors.form.inverted')}
@@ -546,6 +560,19 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
                         />
                     </Suffixed>
                 </div>
+                {data.kind === 'http' && (
+                    <div className="sm:max-w-[calc(50%-0.5rem)]">
+                        <Suffixed suffix={t('monitors.form.days')}>
+                            <Field
+                                {...number('certificate_warning_days')}
+                                label={t('monitors.form.certificateWarning')}
+                                hint={t('monitors.form.certificateWarningHint')}
+                                min={1}
+                                max={365}
+                            />
+                        </Suffixed>
+                    </div>
+                )}
                 <AlertChannelPicker
                     channels={channels}
                     all={data.alert_all_channels}
@@ -570,7 +597,7 @@ export function MonitorForm({ monitor, tagOptions, groupOptions, environmentOpti
 
 function Suffixed({ suffix, children }: { suffix: string; children: ReactNode }) {
     return (
-        <div className="relative">
+        <div className="suffixed relative">
             {children}
             <span className="pointer-events-none absolute top-[2.05rem] right-3 text-sm text-subtle">{suffix}</span>
         </div>

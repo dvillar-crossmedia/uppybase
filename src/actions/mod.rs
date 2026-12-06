@@ -1,7 +1,9 @@
 pub mod alerts;
 pub mod announcements;
+pub mod api_keys;
 pub mod backups;
 pub mod badges;
+pub mod connections;
 pub mod domains;
 pub mod engine;
 pub mod environments;
