@@ -31,3 +31,4 @@ A line marked **To confirm** holds a reason that was reconstructed from the code
 | [0009](0009-unprivileged-icmp-for-ping.md) | Ping checks use unprivileged ICMP sockets | Accepted |
 | [0010](0010-lenient-defaults-for-new-monitors.md) | New monitors retry before alerting, and the host check fails open | Accepted |
 | [0011](0011-imports-convert-to-the-own-format.md) | Imports from other tools convert to the own format first | Accepted |
+| [0012](0012-alerts-are-sent-by-automations.md) | Alerts are sent by automations, one recorded delivery per channel | Accepted |

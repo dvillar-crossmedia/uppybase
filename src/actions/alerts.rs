@@ -1,6 +1,5 @@
 use laravel::http::client;
 use laravel::mail as mailer;
-use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -8,14 +7,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::actions::logs::{self, Event};
-use crate::http::handlers::monitors;
+use crate::automations::limits;
+use crate::http::handlers::{alerting_settings, monitors};
 use crate::mail::{self, AlertMail};
-use crate::models::{AlertDelivery, ChannelConfig, Incident, Monitor, MonitorStatus, NotificationChannel, Probe};
+use crate::models::{ChannelConfig, Incident, Monitor, MonitorStatus, NotificationChannel, Probe};
 
 /// What a channel is told, already worded so every channel says the same thing.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Alert {
-    /// `monitor.down`, `monitor.still_down`, `monitor.up`, `certificate.expiring`, `certificate.renewed` or `test`.
+    /// `monitor.down`, `monitor.still_down`, `monitor.up`, `certificate.expiring`, `certificate.renewed`,
+    /// `monitor.reminders_stopped`, `alerts.held` or `test`.
     pub event: String,
     pub title: String,
     pub body: String,
@@ -36,35 +37,66 @@ pub struct Alert {
     pub certificate_of: Option<Uuid>,
 }
 
+/// A stretch of downtime as an alert describes it: read from the incident, or from what an event kept of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Outage {
+    pub incident_id: Option<Uuid>,
+    pub cause: Option<String>,
+    pub started_at: Timestamp,
+    pub resolved_at: Option<Timestamp>,
+}
+
+impl From<&Incident> for Outage {
+    fn from(incident: &Incident) -> Self {
+        Self {
+            incident_id: Some(incident.id),
+            cause: incident.cause.clone(),
+            started_at: incident.started_at,
+            resolved_at: incident.resolved_at,
+        }
+    }
+}
+
 impl Alert {
     pub fn for_incident(monitor: &Monitor, incident: &Incident) -> laravel::Result<Self> {
-        let is_down = monitor.status == MonitorStatus::Down;
-        let cause = incident.cause.as_deref().unwrap_or("No details");
+        let outage = Outage::from(incident);
 
-        let downtime = incident
-            .resolved_at
-            .filter(|_| !is_down)
-            .map(|resolved_at| downtime(incident.started_at, resolved_at));
+        if monitor.status != MonitorStatus::Down && outage.resolved_at.is_some() {
+            Self::recovery(monitor, &outage)
+        } else {
+            Self::down(monitor, &outage)
+        }
+    }
 
-        let (event, title, body) = match &downtime {
-            Some(downtime) => (
-                "monitor.up",
-                format!("{} is up again", monitor.name),
-                format!("Recovered after {downtime}."),
-            ),
-            None => ("monitor.down", format!("{} is down", monitor.name), cause.to_string()),
-        };
-
+    pub fn down(monitor: &Monitor, outage: &Outage) -> laravel::Result<Self> {
         Ok(Self {
-            event: event.into(),
-            title,
-            body,
+            event: "monitor.down".into(),
+            title: format!("{} is down", monitor.name),
+            body: outage.cause.as_deref().unwrap_or("No details").to_string(),
             url: Some(route!(monitors::show, monitor)?),
             monitor: Some(monitor.name.clone()),
-            occurred_at: incident.resolved_at.unwrap_or(incident.started_at),
+            occurred_at: outage.started_at,
             checks: Some(checks(&monitor.probe)),
-            downtime,
-            incident_id: Some(incident.id),
+            downtime: None,
+            incident_id: outage.incident_id,
+            certificate_of: None,
+        })
+    }
+
+    pub fn recovery(monitor: &Monitor, outage: &Outage) -> laravel::Result<Self> {
+        let resolved_at = outage.resolved_at.unwrap_or_else(|| laravel::now().timestamp());
+        let downtime = downtime(outage.started_at, resolved_at);
+
+        Ok(Self {
+            event: "monitor.up".into(),
+            title: format!("{} is up again", monitor.name),
+            body: format!("Recovered after {downtime}."),
+            url: Some(route!(monitors::show, monitor)?),
+            monitor: Some(monitor.name.clone()),
+            occurred_at: resolved_at,
+            checks: Some(checks(&monitor.probe)),
+            downtime: Some(downtime),
+            incident_id: outage.incident_id,
             certificate_of: None,
         })
     }
@@ -120,20 +152,40 @@ impl Alert {
     }
 
     /// Repeats a down alert for a monitor that has not recovered since.
-    pub fn reminder(monitor: &Monitor, incident: &Incident) -> laravel::Result<Self> {
+    pub fn reminder(monitor: &Monitor, outage: &Outage) -> laravel::Result<Self> {
         let now = laravel::now().timestamp();
-        let cause = incident.cause.as_deref().unwrap_or("No details");
+        let cause = outage.cause.as_deref().unwrap_or("No details");
 
         Ok(Self {
             event: "monitor.still_down".into(),
             title: format!("{} is still down", monitor.name),
-            body: format!("Down for {}. {cause}", downtime(incident.started_at, now)),
+            body: format!("Down for {}. {cause}", downtime(outage.started_at, now)),
             url: Some(route!(monitors::show, monitor)?),
             monitor: Some(monitor.name.clone()),
             occurred_at: now,
             checks: Some(checks(&monitor.probe)),
             downtime: None,
-            incident_id: Some(incident.id),
+            incident_id: outage.incident_id,
+            certificate_of: None,
+        })
+    }
+
+    /// Says that an outage is no longer reminded about because its run may send no more alerts.
+    pub fn reminders_stopped(monitor: &Monitor, outage: &Outage, limit: i32) -> laravel::Result<Self> {
+        let alerts = if limit == 1 { "alert" } else { "alerts" };
+
+        Ok(Self {
+            event: "monitor.reminders_stopped".into(),
+            title: format!("No more reminders for {}", monitor.name),
+            body: format!(
+                "This automation reached its limit of {limit} {alerts} per run. You'll still hear when it recovers."
+            ),
+            url: Some(route!(monitors::show, monitor)?),
+            monitor: Some(monitor.name.clone()),
+            occurred_at: laravel::now().timestamp(),
+            checks: Some(checks(&monitor.probe)),
+            downtime: None,
+            incident_id: outage.incident_id,
             certificate_of: None,
         })
     }
@@ -153,13 +205,41 @@ impl Alert {
         }
     }
 
+    /// Tells a channel how many alerts a limit kept from it, and about which monitors.
+    pub fn held_back(count: usize, monitors: &[String]) -> laravel::Result<Self> {
+        let title = match count {
+            1 => "1 alert was held back".to_owned(),
+            count => format!("{count} alerts were held back"),
+        };
+        let about = match monitors {
+            [] => String::new(),
+            monitors => format!(" They were about: {}.", limits::listed(monitors)),
+        };
+
+        Ok(Self {
+            event: "alerts.held".into(),
+            title,
+            body: format!(
+                "uppybase did not send them because an alert limit was reached.{about} \
+                 The limits can be changed under Settings, Alerting."
+            ),
+            url: Some(route!(alerting_settings::edit)?),
+            monitor: None,
+            occurred_at: laravel::now().timestamp(),
+            checks: None,
+            downtime: None,
+            incident_id: None,
+            certificate_of: None,
+        })
+    }
+
     fn is_down(&self) -> bool {
         self.event == "monitor.down" || self.event == "monitor.still_down"
     }
 
     /// Something to act on while the monitor is still up.
     fn is_warning(&self) -> bool {
-        self.event == "certificate.expiring"
+        ["certificate.expiring", "alerts.held", "monitor.reminders_stopped"].contains(&self.event.as_str())
     }
 
     fn is_recovery(&self) -> bool {
@@ -274,13 +354,13 @@ pub async fn deliver(channel: &NotificationChannel, alert: &Alert) -> laravel::R
     Ok(())
 }
 
-/// Notes in the log and on the incident that an alert reached the channel, or with `error` that it never did.
-/// Alerts that belong to no incident, such as a certificate warning, only reach the log.
+/// Notes in the log that an alert reached the channel, or with `error` that it never did, and gives
+/// that error back as it may be kept: without the channel's secrets.
 pub async fn record(
     channel: &NotificationChannel,
     alert: &Alert,
     error: Option<&laravel::Error>,
-) -> laravel::Result<()> {
+) -> laravel::Result<Option<String>> {
     let error = error.map(|error| without_secrets(&channel.config, &error.to_string()));
     let event = match error {
         Some(_) => Event::AlertFailed,
@@ -294,27 +374,7 @@ pub async fn record(
         .with("error", &error)
         .await?;
 
-    let Some(incident_id) = alert.incident_id else {
-        return Ok(());
-    };
-
-    // The monitor, and its incidents with it, may have been deleted while the alert waited in the queue.
-    if !Incident::query().filter(Incident::id.eq(incident_id)).exists().await? {
-        return Ok(());
-    }
-
-    create!(AlertDelivery {
-        incident_id,
-        notification_channel_id: Some(channel.id),
-        channel_name: channel.name.clone(),
-        channel_kind: channel.kind,
-        event: alert.event.clone(),
-        error,
-        created_at: laravel::now(),
-    })
-    .await?;
-
-    Ok(())
+    Ok(error)
 }
 
 // An HTTP error names the address it could not reach, and for most channels that address is the secret.
@@ -384,6 +444,7 @@ fn pagerduty_event(routing_key: &str, alert: &Alert) -> serde_json::Value {
     let dedup_key = match (alert.incident_id, alert.certificate_of) {
         (Some(id), _) => format!("uppybase-{id}"),
         (None, Some(monitor_id)) => format!("uppybase-certificate-{monitor_id}"),
+        (None, None) if alert.event == "alerts.held" => "uppybase-alerts-held".into(),
         (None, None) => "uppybase-test".into(),
     };
 
@@ -432,7 +493,7 @@ fn checks(probe: &Probe) -> String {
     }
 }
 
-fn downtime(started_at: Timestamp, resolved_at: Timestamp) -> String {
+pub fn downtime(started_at: Timestamp, resolved_at: Timestamp) -> String {
     let seconds = (resolved_at.as_second() - started_at.as_second()).max(0);
 
     match seconds {

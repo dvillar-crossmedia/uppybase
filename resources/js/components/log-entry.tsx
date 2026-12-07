@@ -10,6 +10,7 @@ const subjectPaths: Record<string, (id: string) => string> = {
     status_page: (id) => `/status-pages/${id}/edit`,
     channel: (id) => `/notifications/${id}/edit`,
     maintenance: (id) => `/maintenance/${id}/edit`,
+    automation: (id) => `/automations/${id}/edit`,
 };
 
 /** Details whose values are one of a fixed set, never something a person typed. */

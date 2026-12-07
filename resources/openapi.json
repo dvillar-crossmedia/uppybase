@@ -3137,7 +3137,18 @@
             },
             "NotificationChannel": {
                 "type": "object",
-                "required": ["id", "name", "kind", "enabled", "destination", "created_at", "updated_at"],
+                "required": [
+                    "id",
+                    "name",
+                    "kind",
+                    "enabled",
+                    "destination",
+                    "rate_limit",
+                    "retry_attempts",
+                    "backup_channel_id",
+                    "created_at",
+                    "updated_at"
+                ],
                 "properties": {
                     "id": {
                         "$ref": "#/components/schemas/Id"
@@ -3156,6 +3167,34 @@
                         "type": "string",
                         "description": "A hint of where alerts go that reveals no secret: the address for `email`, the chat id for `telegram`, only the host of the URL for `slack`, `discord`, `teams`, `ntfy` and `webhook`, and `events.pagerduty.com` for `pagerduty`."
                     },
+                    "rate_limit": {
+                        "type": ["object", "null"],
+                        "description": "At most `count` alerts per `window_seconds` on this channel. Further ones are held back, and the channel gets one summary of them once the window is over. `null` holds nothing back.",
+                        "required": ["count", "window_seconds"],
+                        "properties": {
+                            "count": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10000
+                            },
+                            "window_seconds": {
+                                "type": "integer",
+                                "minimum": 60,
+                                "maximum": 86400
+                            }
+                        }
+                    },
+                    "retry_attempts": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5,
+                        "description": "How often one alert is tried before it counts as failed."
+                    },
+                    "backup_channel_id": {
+                        "type": ["string", "null"],
+                        "format": "uuid",
+                        "description": "The channel an alert goes to when this one could not deliver it after every attempt. An alert sent to a backup is not passed on again if the backup fails too."
+                    },
                     "created_at": {
                         "$ref": "#/components/schemas/Timestamp"
                     },
@@ -3169,6 +3208,12 @@
                     "kind": "slack",
                     "enabled": true,
                     "destination": "hooks.slack.com",
+                    "rate_limit": {
+                        "count": 30,
+                        "window_seconds": 600
+                    },
+                    "retry_attempts": 3,
+                    "backup_channel_id": null,
                     "created_at": "2026-01-02T10:00:00.000000Z",
                     "updated_at": "2026-01-02T10:00:00.000000Z"
                 }
@@ -3232,6 +3277,34 @@
                         "maxLength": 255,
                         "writeOnly": true,
                         "description": "The integration key of a PagerDuty Events API v2 integration."
+                    },
+                    "rate_limit": {
+                        "type": ["object", "null"],
+                        "description": "At most `count` alerts per `window_seconds` on this channel. Further ones are held back, and the channel gets one summary of them once the window is over. `null` holds nothing back. 30 per 600 seconds on create when left out; kept on update when left out.",
+                        "required": ["count", "window_seconds"],
+                        "properties": {
+                            "count": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10000
+                            },
+                            "window_seconds": {
+                                "type": "integer",
+                                "minimum": 60,
+                                "maximum": 86400
+                            }
+                        }
+                    },
+                    "retry_attempts": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "maximum": 5,
+                        "description": "How often one alert is tried before it counts as failed. 3 on create when left out; kept on update when left out."
+                    },
+                    "backup_channel_id": {
+                        "type": ["string", "null"],
+                        "format": "uuid",
+                        "description": "Another channel that gets an alert this one could not deliver. It may not be the channel itself, nor lead back to it through the backups of others. Null takes the backup away; kept on update when left out."
                     }
                 }
             },

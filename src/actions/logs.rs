@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::models::{
-    ActorKind, Announcement, ApiKey, Invitation, LogCategory, LogEntry, LogLevel, MaintenanceWindow, Monitor,
+    ActorKind, Announcement, ApiKey, Flow, Invitation, LogCategory, LogEntry, LogLevel, MaintenanceWindow, Monitor,
     MonitorEnvironment, MonitorGroup, NotificationChannel, StatusPage, Tag, User,
 };
 
@@ -79,6 +79,10 @@ events! {
 
     AlertSent => "alert.sent", Alert, Info;
     AlertFailed => "alert.failed", Alert, Error;
+    AlertPassedToBackup => "alert.passed_to_backup", Alert, Warning;
+    NobodyAlerted => "alert.nobody_alerted", Alert, Error;
+    AlertLimitReached => "alerting.limit_reached", Alert, Warning;
+    AutomationRunFailed => "automation.run_failed", Alert, Error;
 
     MonitorCreated => "monitor.created", Change, Info;
     MonitorUpdated => "monitor.updated", Change, Info;
@@ -116,6 +120,14 @@ events! {
     MaintenanceCreated => "maintenance.created", Change, Info;
     MaintenanceUpdated => "maintenance.updated", Change, Info;
     MaintenanceDeleted => "maintenance.deleted", Change, Warning;
+    AutomationCreated => "automation.created", Change, Info;
+    AutomationPublished => "automation.published", Change, Info;
+    AutomationRestored => "automation.restored", Change, Info;
+    AutomationEnabled => "automation.enabled", Change, Info;
+    AutomationDisabled => "automation.disabled", Change, Warning;
+    AutomationArchived => "automation.archived", Change, Warning;
+    RuleCreated => "rule.created", Change, Info;
+    RuleUpdated => "rule.updated", Change, Info;
 
     SignedIn => "auth.signed_in", Team, Info;
     SignInFailed => "auth.sign_in_failed", Team, Warning;
@@ -148,6 +160,7 @@ events! {
     MailSettingsRemoved => "mail.settings_removed", System, Warning;
     MailTested => "mail.tested", System, Info;
     LogDownloaded => "log.downloaded", System, Info;
+    AlertingSettingsUpdated => "alerting.settings_updated", System, Info;
 }
 
 /// Who an entry is attributed to.
@@ -244,6 +257,7 @@ subjects! {
     User => "user", name;
     Invitation => "invitation", email;
     ApiKey => "api_key", name;
+    Flow => "automation", name;
 }
 
 #[must_use = "an entry is only written once it is awaited"]

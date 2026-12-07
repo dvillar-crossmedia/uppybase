@@ -4,8 +4,8 @@ use laravel::prelude::*;
 
 use crate::actions::{environments, groups, rollups};
 use crate::models::{
-    AlertDelivery, ChannelKind, CheckResult, DnsRecordType, HttpProbe, Incident, Monitor, MonitorStatus, Probe,
-    StatusPage, User,
+    AlertDelivery, ChannelKind, CheckResult, DeliveryKind, DeliveryStatus, DnsRecordType, HttpProbe, Incident, Monitor,
+    MonitorStatus, Probe, StatusPage, User,
 };
 
 #[seeder(default, without_events)]
@@ -204,12 +204,20 @@ async fn seed_incident(monitor: &Monitor, outage: Outage) -> laravel::Result<()>
     };
 
     for (event, minutes_ago) in [("monitor.down", from), follow_up] {
+        let kind = match event {
+            "monitor.down" => DeliveryKind::Alert,
+            "monitor.up" => DeliveryKind::Recovery,
+            _ => DeliveryKind::Reminder,
+        };
+
         for (channel_name, channel_kind) in [("Ops email", ChannelKind::Email), ("#alerts", ChannelKind::Slack)] {
             create!(AlertDelivery {
                 incident_id: incident.id,
                 channel_name,
                 channel_kind,
                 event,
+                kind,
+                status: DeliveryStatus::Sent,
                 created_at: now.minus(minutes_ago.minutes()).plus(4.seconds()),
             })
             .await?;

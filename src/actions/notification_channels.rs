@@ -1,7 +1,8 @@
 use laravel::model::{create, update};
+use laravel::str::Uuid;
 use laravel::validation::invalid;
 
-use crate::models::{ChannelConfig, ChannelKind, NotificationChannel};
+use crate::models::{ChannelConfig, ChannelKind, NotificationChannel, RateLimit};
 
 /// Everything a person or API client chooses about a channel.
 pub struct ChannelSettings {
@@ -11,7 +12,20 @@ pub struct ChannelSettings {
     pub enabled: Option<bool>,
     /// `None` keeps an existing channel's destination, so its secrets need not be sent again.
     pub destination: Option<Destination>,
+    /// `None` gives a new channel the standard limit and keeps an existing channel's; `Some(None)` turns it off.
+    pub rate_limit: Option<Option<RateLimit>>,
+    /// `None` gives a new channel the standard number of attempts and keeps an existing channel's.
+    pub retry_attempts: Option<i16>,
+    /// `None` keeps an existing channel's backup; `Some(None)` takes it away.
+    pub backup_channel_id: Option<Option<Uuid>>,
 }
+
+/// What a new channel is limited to unless told otherwise: 30 alerts per 10 minutes, 3 attempts each.
+const STANDARD_LIMIT: RateLimit = RateLimit {
+    count: 30,
+    window_seconds: 600,
+};
+const STANDARD_ATTEMPTS: i16 = 3;
 
 /// Where a channel delivers. Which fields count depends on the channel's kind.
 #[derive(Default)]
@@ -29,11 +43,19 @@ pub struct Destination {
 pub async fn create(settings: ChannelSettings) -> laravel::Result<NotificationChannel> {
     let config = settings.destination.unwrap_or_default().config(settings.kind)?;
 
+    let limit = settings.rate_limit.unwrap_or(Some(STANDARD_LIMIT));
+    let backup_channel_id = settings.backup_channel_id.flatten();
+    ensure_backup_fits(None, backup_channel_id).await?;
+
     create!(NotificationChannel {
         name: settings.name,
         kind: settings.kind,
         config,
         enabled: settings.enabled.unwrap_or(true),
+        rate_limit_count: limit.map(|limit| limit.count),
+        rate_limit_window_seconds: limit.map_or(STANDARD_LIMIT.window_seconds, |limit| limit.window_seconds),
+        retry_attempts: settings.retry_attempts.unwrap_or(STANDARD_ATTEMPTS),
+        backup_channel_id,
     })
     .await
 }
@@ -47,16 +69,57 @@ pub async fn update(
         destination => destination.unwrap_or_default().config(settings.kind)?,
     };
     let enabled = settings.enabled.unwrap_or(channel.enabled);
+    let limit = settings.rate_limit.unwrap_or_else(|| channel.rate_limit());
+    let window = limit.map_or(channel.rate_limit_window_seconds, |limit| limit.window_seconds);
+    let retry_attempts = settings.retry_attempts.unwrap_or(channel.retry_attempts);
+    let backup_channel_id = settings.backup_channel_id.unwrap_or(channel.backup_channel_id);
+    ensure_backup_fits(Some(channel.id), backup_channel_id).await?;
 
     update!(channel {
         name: settings.name,
         kind: settings.kind,
         config,
         enabled,
+        rate_limit_count: limit.map(|limit| limit.count),
+        rate_limit_window_seconds: window,
+        retry_attempts,
+        backup_channel_id,
     })
     .await?;
 
     Ok(channel)
+}
+
+/// A backup must be another channel that exists, and must not lead back to the channel through the
+/// backups of its own: a loop like that says nothing sensible about where a failed alert goes.
+async fn ensure_backup_fits(channel_id: Option<Uuid>, backup_id: Option<Uuid>) -> laravel::Result<()> {
+    let Some(backup_id) = backup_id else {
+        return Ok(());
+    };
+
+    if Some(backup_id) == channel_id {
+        invalid!(backup_channel_id => "A channel cannot be its own backup.");
+    }
+
+    let mut next = Some(backup_id);
+    let mut seen = Vec::new();
+    while let Some(id) = next.filter(|id| !seen.contains(id)) {
+        let Some(channel) = NotificationChannel::find(id).await? else {
+            if id == backup_id {
+                invalid!(backup_channel_id => "The selected backup channel does not exist.");
+            }
+            break;
+        };
+
+        if channel_id.is_some() && channel.backup_channel_id == channel_id {
+            invalid!(backup_channel_id => format!("{} already uses this channel as its backup.", channel.name));
+        }
+
+        seen.push(id);
+        next = channel.backup_channel_id;
+    }
+
+    Ok(())
 }
 
 impl Destination {

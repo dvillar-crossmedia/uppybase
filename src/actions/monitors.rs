@@ -8,7 +8,9 @@ use crate::actions::logs::{self, Event};
 use crate::actions::probes::Outcome;
 use crate::actions::tags::{self, TagChoice};
 use crate::actions::{domains, engine, environments, groups, maintenance, rollups};
-use crate::events::{CertificateExpiring, CertificateRenewed, MonitorStatusChanged, MonitorStillDown};
+use crate::automations::events::{self, EventType};
+use crate::automations::flows;
+use crate::events::{CertificateExpiring, CertificateRenewed, MonitorStatusChanged};
 use crate::jobs::CheckMonitor;
 use crate::models::{CheckResult, HttpAuth, HttpProbe, Incident, Monitor, MonitorStatus, NotificationChannel, Probe};
 
@@ -245,9 +247,10 @@ pub async fn update(mut monitor: Monitor, settings: MonitorSettings) -> laravel:
 }
 
 pub async fn delete(monitor: Monitor) -> laravel::Result<()> {
+    let id = monitor.id;
     monitor.delete().await?;
 
-    Ok(())
+    flows::stop_runs_about(id).await
 }
 
 async fn relate(
@@ -348,60 +351,59 @@ pub async fn record(mut monitor: Monitor, outcome: Outcome) -> laravel::Result<M
         .filter(|_| is_retrying)
         .map(|seconds| now.plus(seconds.seconds()));
 
-    let mut update = monitor
-        .update()
-        .consecutive_failures(failures)
-        .last_checked_at(now.clone())
-        .status(status)
-        .degraded(is_degraded);
+    // The change and the events that tell of it are written together, so flows never miss one or act on one that was rolled back...
+    db::transaction(async |_| {
+        let mut update = monitor
+            .update()
+            .consecutive_failures(failures)
+            .last_checked_at(now.clone())
+            .status(status)
+            .degraded(is_degraded);
 
-    // A check that could not read the certificate, such as one that never connected, keeps the last known date...
-    if let Some(expires_at) = connection.certificate_expires_at {
-        update = update.certificate_expires_at(expires_at);
-    }
+        // A check that could not read the certificate, such as one that never connected, keeps the last known date...
+        if let Some(expires_at) = connection.certificate_expires_at {
+            update = update.certificate_expires_at(expires_at);
+        }
 
-    if has_changed {
-        update = update.status_changed_at(now.clone());
-    }
+        if has_changed {
+            update = update.status_changed_at(now.clone());
+        }
 
-    if let Some(retry_at) = retry_at {
-        update = update.next_check_at(retry_at);
-    }
+        if let Some(retry_at) = retry_at {
+            update = update.next_check_at(retry_at);
+        }
 
-    update.await?;
+        update.await?;
 
-    // Only a date read during this check counts; an older one may be of a certificate since replaced...
-    if let Some(expires_at) = connection.certificate_expires_at {
-        watch_certificate(&mut monitor, expires_at).await?;
-    }
+        // Only a date read during this check counts; an older one may be of a certificate since replaced...
+        if let Some(expires_at) = connection.certificate_expires_at {
+            watch_certificate(&mut monitor, expires_at).await?;
+        }
 
-    if let Some(incident) = track_incident(&monitor, previous, outcome.message).await? {
-        let event = match monitor.status {
-            MonitorStatus::Down => Event::MonitorDown,
-            _ => Event::MonitorRecovered,
-        };
-        logs::record(event)
-            .by_system()
-            .on(&monitor)
-            .with("incident_id", incident.id)
-            .with("cause", &incident.cause)
+        if let Some(incident) = track_incident(&monitor, previous, outcome.message).await? {
+            let event = match monitor.status {
+                MonitorStatus::Down => Event::MonitorDown,
+                _ => Event::MonitorRecovered,
+            };
+            logs::record(event)
+                .by_system()
+                .on(&monitor)
+                .with("incident_id", incident.id)
+                .with("cause", &incident.cause)
+                .await?;
+
+            MonitorStatusChanged {
+                monitor_id: monitor.id,
+                status: monitor.status,
+                incident_id: incident.id,
+            }
+            .dispatch()
             .await?;
+        }
 
-        MonitorStatusChanged {
-            monitor_id: monitor.id,
-            status: monitor.status,
-            incident_id: incident.id,
-        }
-        .dispatch()
-        .await?;
-    } else if let Some(incident) = incident_due_a_reminder(&monitor).await? {
-        MonitorStillDown {
-            monitor_id: monitor.id,
-            incident_id: incident.id,
-        }
-        .dispatch()
-        .await?;
-    }
+        Ok(())
+    })
+    .await?;
 
     Ok(monitor)
 }
@@ -422,6 +424,7 @@ async fn watch_certificate(monitor: &mut Monitor, expires_at: Timestamp) -> lara
             })
             .await?;
 
+            events::record(EventType::CertificateExpiring, monitor, None).await?;
             logs::record(Event::CertificateExpiring)
                 .by_system()
                 .on(&*monitor)
@@ -436,6 +439,7 @@ async fn watch_certificate(monitor: &mut Monitor, expires_at: Timestamp) -> lara
             })
             .await?;
 
+            events::record(EventType::CertificateRenewed, monitor, None).await?;
             logs::record(Event::CertificateRenewed)
                 .by_system()
                 .on(&*monitor)
@@ -448,41 +452,6 @@ async fn watch_certificate(monitor: &mut Monitor, expires_at: Timestamp) -> lara
     }
 
     Ok(())
-}
-
-/// The open incident of a monitor that is still down, once its last alert is a full reminder period old.
-async fn incident_due_a_reminder(monitor: &Monitor) -> laravel::Result<Option<Incident>> {
-    let Some(minutes) = monitor
-        .reminder_minutes
-        .filter(|_| monitor.status == MonitorStatus::Down)
-    else {
-        return Ok(None);
-    };
-
-    let now = laravel::now().timestamp();
-    let open = monitor
-        .incidents()
-        .filter(Incident::resolved_at.is_null())
-        .order_by(Incident::started_at.desc())
-        .first()
-        .await?;
-
-    let Some(mut incident) = open else {
-        return Ok(None);
-    };
-
-    if incident
-        .reminded_at
-        .unwrap_or(incident.started_at)
-        .plus(minutes.minutes())
-        > now
-    {
-        return Ok(None);
-    }
-
-    update!(incident { reminded_at: now }).await?;
-
-    Ok(Some(incident))
 }
 
 pub async fn record_heartbeat(mut monitor: Monitor) -> laravel::Result<Monitor> {
@@ -534,6 +503,8 @@ async fn track_incident(
             })
             .await?;
 
+            events::record(EventType::MonitorDown, monitor, Some(&incident)).await?;
+
             Ok(Some(incident))
         }
         (MonitorStatus::Down, MonitorStatus::Up) => {
@@ -549,6 +520,8 @@ async fn track_incident(
             };
 
             update!(incident { resolved_at: now }).await?;
+
+            events::record(EventType::MonitorUp, monitor, Some(&incident)).await?;
 
             Ok(Some(incident))
         }

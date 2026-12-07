@@ -165,6 +165,106 @@ impl Mailable for ApiKeyExpiring {
     }
 }
 
+/// Tells the admins that a monitor went down and no automation told anyone, so the silence is not mistaken for calm.
+pub struct AlertingFailed {
+    pub sender: Option<Address>,
+    pub monitor: String,
+    /// Why nobody was alerted, as a sentence.
+    pub reason: String,
+}
+
+impl Mailable for AlertingFailed {
+    fn build(&self) -> laravel::Result<Message> {
+        Ok(from(&self.sender)
+            .subject(format!("Nobody was alerted that {} is down", self.monitor))
+            .text(format!(
+                "{} went down on uppybase at {}, and no alert was sent: {}\n\n\
+                 Check which automations cover this monitor here:\n\
+                 {}/automations",
+                self.monitor,
+                installation(),
+                self.reason,
+                laravel::config().app.url.trim_end_matches('/'),
+            )))
+    }
+}
+
+/// Tells the admins the installation reached its alert limit, so they know alerts are missing and why.
+pub struct AlertsPaused {
+    pub sender: Option<Address>,
+    /// The alerts per hour the installation allows.
+    pub limit: i32,
+}
+
+impl Mailable for AlertsPaused {
+    fn build(&self) -> laravel::Result<Message> {
+        Ok(from(&self.sender)
+            .subject(format!("Alerts are paused on uppybase at {}", installation()))
+            .text(format!(
+                "uppybase at {} has sent {} alerts within an hour, which is the most it is set to send. \
+                 Further alerts are held back until fewer than that were sent in the past hour; \
+                 each channel then gets one message saying how many it missed and about which monitors.\n\n\
+                 Monitors are still being checked, and their state is up to date in the app.\n\n\
+                 If this many alerts are expected, raise the limit or turn it off here:\n\
+                 {}/settings/alerting",
+                installation(),
+                self.limit,
+                laravel::config().app.url.trim_end_matches('/'),
+            )))
+    }
+}
+
+/// Tells the admins a channel gave up on an alert after every attempt, and where the alert went instead.
+pub struct ChannelFailed {
+    pub sender: Option<Address>,
+    pub channel: String,
+    pub error: String,
+    pub fallback: Fallback,
+}
+
+/// What became of an alert its channel could not deliver.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Fallback {
+    /// Passed to the channel's backup, by name.
+    SentTo(String),
+    /// The backup's limits held it back; it is counted in the backup's next summary.
+    HeldAt(String),
+    /// The channel has no backup that is turned on.
+    Missing,
+    /// The alert was itself a backup's, which is not passed on again.
+    AlreadyBackup,
+}
+
+impl Mailable for ChannelFailed {
+    fn build(&self) -> laravel::Result<Message> {
+        let outcome = match &self.fallback {
+            Fallback::SentTo(backup) => format!("The alert went to {backup} instead."),
+            Fallback::HeldAt(backup) => {
+                format!("The alert went to {backup} instead, whose limit held it back for its next summary.")
+            }
+            Fallback::Missing => "The alert went nowhere else: there is no backup channel.".to_owned(),
+            Fallback::AlreadyBackup => {
+                "The alert was already a backup for another channel, so it went nowhere else.".to_owned()
+            }
+        };
+
+        Ok(from(&self.sender)
+            .subject(format!("{} could not deliver an alert", self.channel))
+            .text(format!(
+                "The channel {} on uppybase at {} could not deliver an alert after every attempt: {}\n\n\
+                 {}\n\n\
+                 This is the only email about this channel for the next hour. Check its settings, \
+                 or choose a backup channel, here:\n\
+                 {}/notifications",
+                self.channel,
+                installation(),
+                self.error,
+                outcome,
+                laravel::config().app.url.trim_end_matches('/'),
+            )))
+    }
+}
+
 fn from(sender: &Option<Address>) -> Message {
     match sender {
         Some(sender) => Message::new().from(sender.clone()),

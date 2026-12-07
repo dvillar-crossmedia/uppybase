@@ -170,9 +170,11 @@ function Timeline({ incident, steps }: { incident: IncidentSummary; steps: Timel
 }
 
 const alertKeys = {
-    'monitor.down': 'down',
-    'monitor.still_down': 'stillDown',
-    'monitor.up': 'up',
+    alert: 'alert',
+    reminder: 'reminder',
+    recovery: 'recovery',
+    escalation: 'escalation',
+    last_reminder: 'lastReminder',
 } as const;
 
 function Step({ step, incident, isLast }: { step: TimelineStep; incident: IncidentSummary; isLast: boolean }) {
@@ -199,20 +201,30 @@ function Step({ step, incident, isLast }: { step: TimelineStep; incident: Incide
                 />
             );
         case 'alert': {
-            const Icon = step.delivered ? channelIcons[step.channel_kind] : TriangleAlert;
+            const isOut = step.status === 'sent' || step.status === 'queued';
+            const Icon = isOut ? channelIcons[step.channel_kind] : TriangleAlert;
+            const details = {
+                queued: null,
+                sent: null,
+                failed: step.error ?? t('incidents.show.timeline.failedHint'),
+                held: t('incidents.show.timeline.heldHint'),
+            };
 
             return (
                 <Row
                     marker={
                         <Icon
-                            className={cn('size-4', step.delivered ? 'text-muted-foreground' : 'text-status-degraded')}
+                            className={cn(
+                                'size-4',
+                                step.status === 'failed' ? 'text-status-degraded' : 'text-muted-foreground',
+                            )}
                             aria-hidden="true"
                         />
                     }
-                    title={t(`incidents.show.timeline.${step.delivered ? 'sent' : 'failed'}.${alertKeys[step.event]}`, {
+                    title={t(`incidents.show.timeline.${step.status}.${alertKeys[step.alert]}`, {
                         channel: step.channel_name,
                     })}
-                    detail={step.delivered ? null : (step.error ?? t('incidents.show.timeline.failedHint'))}
+                    detail={details[step.status]}
                     at={step.at}
                     isLast={isLast}
                 />

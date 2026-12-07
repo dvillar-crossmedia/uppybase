@@ -1,18 +1,33 @@
-use app::actions::alerts::{self, Alert};
+use app::actions::alerts::Alert;
 use app::actions::connections::Connection;
 use app::actions::monitors;
 use app::actions::probes::Outcome;
-use app::events::{CertificateExpiring, CertificateRenewed, MonitorStatusChanged, MonitorStillDown};
-use app::jobs::{CheckMonitor, SendAlert};
-use app::listeners::{alert_channels, remind_channels, warn_channels_of_an_expiring_certificate};
+use app::automations::events::{self as flow_events, EventType};
+use app::events::{CertificateExpiring, CertificateRenewed, MonitorStatusChanged};
+use app::jobs::{CheckMonitor, MatchFlows, SendAlert};
 use app::mail::AlertMail;
 use app::models::{
-    AlertDelivery, ChannelConfig, ChannelKind, Incident, Monitor, MonitorStatus, NotificationChannel, User,
+    AlertDelivery, ChannelConfig, DeliveryKind, DeliveryStatus, Incident, Monitor, MonitorStatus, NotificationChannel,
+    User,
 };
 use laravel::http::client::{self, Request};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::{event, mail, queue};
+
+/// Puts an event through the automations, the way recording a check does once its change is saved.
+async fn announce(
+    app: &Application,
+    event: EventType,
+    monitor: &Monitor,
+    incident: Option<&Incident>,
+) -> laravel::Result<()> {
+    let event = flow_events::store(event, monitor, incident).await?;
+
+    app.job(MatchFlows { event_id: event.id }).await.assert_succeeded();
+
+    Ok(())
+}
 
 async fn check(app: &Application, monitor: &Monitor) -> laravel::Result<Monitor> {
     app.job(CheckMonitor { monitor_id: monitor.id })
@@ -77,15 +92,7 @@ async fn a_status_change_queues_an_alert_per_enabled_channel(app: Application) -
     let enabled = NotificationChannel::factory().create().await?;
     let disabled = NotificationChannel::factory().disabled().create().await?;
 
-    app.listener(
-        alert_channels,
-        MonitorStatusChanged {
-            monitor_id: monitor.id,
-            status: MonitorStatus::Down,
-            incident_id: incident.id,
-        },
-    )
-    .await?;
+    announce(&app, EventType::MonitorDown, &monitor, Some(&incident)).await?;
 
     queue.assert_pushed_times::<SendAlert>(1);
     queue.assert_pushed_where::<SendAlert>(|job| {
@@ -111,15 +118,7 @@ async fn announce_outage(app: &Application, monitor: &Monitor) -> laravel::Resul
     })
     .await?;
 
-    app.listener(
-        alert_channels,
-        MonitorStatusChanged {
-            monitor_id: monitor.id,
-            status: MonitorStatus::Down,
-            incident_id: incident.id,
-        },
-    )
-    .await
+    announce(app, EventType::MonitorDown, monitor, Some(&incident)).await
 }
 
 #[laravel::test]
@@ -297,6 +296,7 @@ async fn each_channel_kind_receives_the_alert_in_its_own_format(app: Application
         app.job(SendAlert {
             channel_id: channel.id,
             alert: Alert::test(),
+            delivery_id: None,
         })
         .await
         .assert_succeeded();
@@ -346,6 +346,7 @@ async fn email_alert(app: &Application, monitor: &Monitor, incident: &Incident) 
     app.job(SendAlert {
         channel_id: channel.id,
         alert: Alert::for_incident(monitor, incident)?,
+        delivery_id: None,
     })
     .await
     .assert_succeeded();
@@ -420,6 +421,7 @@ async fn a_failing_channel_fails_the_job_so_it_can_retry(app: Application) -> la
     app.job(SendAlert {
         channel_id: channel.id,
         alert: Alert::test(),
+        delivery_id: None,
     })
     .await
     .assert_failed();
@@ -430,30 +432,46 @@ async fn a_failing_channel_fails_the_job_so_it_can_retry(app: Application) -> la
 #[laravel::test]
 async fn a_monitor_that_stays_down_is_announced_again_every_reminder_period(app: Application) -> laravel::Result<()> {
     let events = event::fake();
+    let queue = queue::fake().only::<SendAlert>();
     let _http = client::fake().with("example.com/health", 503);
+    NotificationChannel::factory().create().await?;
     let monitor = create!(Monitor::factory() { status: MonitorStatus::Up, reminder_minutes: Some(30) }).await?;
     let silent = create!(Monitor::factory() { status: MonitorStatus::Up }).await?;
+    let reminders = || {
+        queue
+            .pushed::<SendAlert>()
+            .iter()
+            .filter(|job| job.alert.event == "monitor.still_down")
+            .count()
+    };
 
     check(&app, &monitor).await?;
     check(&app, &silent).await?;
     app.travel(29.minutes());
     check(&app, &monitor).await?;
-    events.assert_not_dispatched::<MonitorStillDown>();
+    app.command("workflow:recover").await.assert_successful();
+    assert_eq!(reminders(), 0);
 
     app.travel(1.minutes());
     check(&app, &monitor).await?;
     check(&app, &silent).await?;
-    events.assert_dispatched_times::<MonitorStillDown>(1);
-    events.assert_dispatched_where::<MonitorStillDown>(|event| event.monitor_id == monitor.id);
+    app.command("workflow:recover").await.assert_successful();
+    assert_eq!(reminders(), 1);
+    let incident = monitor.incidents().first_or_fail().await?;
+    queue.assert_pushed_where::<SendAlert>(|job| {
+        job.alert.event == "monitor.still_down" && job.alert.incident_id == Some(incident.id)
+    });
 
     // The period counts from the reminder, not from the start of the outage...
     app.travel(29.minutes());
     check(&app, &monitor).await?;
-    events.assert_dispatched_times::<MonitorStillDown>(1);
+    app.command("workflow:recover").await.assert_successful();
+    assert_eq!(reminders(), 1);
 
     app.travel(1.minutes());
     check(&app, &monitor).await?;
-    events.assert_dispatched_times::<MonitorStillDown>(2);
+    app.command("workflow:recover").await.assert_successful();
+    assert_eq!(reminders(), 2);
     events.assert_dispatched_times::<MonitorStatusChanged>(2);
 
     Ok(())
@@ -463,38 +481,41 @@ async fn a_monitor_that_stays_down_is_announced_again_every_reminder_period(app:
 async fn a_reminder_reaches_the_channels_unless_the_monitor_recovered(app: Application) -> laravel::Result<()> {
     let queue = queue::fake().only::<SendAlert>();
     NotificationChannel::factory().create().await?;
-    let monitor = create!(Monitor::factory() { name: "API", status: MonitorStatus::Down }).await?;
-    let open = create!(Incident {
+    let mut monitor =
+        create!(Monitor::factory() { name: "API", status: MonitorStatus::Down, reminder_minutes: Some(125) }).await?;
+    let mut open = create!(Incident {
         monitor: &monitor,
         cause: "Unexpected status 503",
-        started_at: laravel::now().minus(125.minutes()),
-    })
-    .await?;
-    let resolved = create!(Incident {
-        monitor: &monitor,
-        started_at: laravel::now().minus(3.days()),
-        resolved_at: laravel::now().minus(2.days()),
+        started_at: laravel::now(),
     })
     .await?;
 
-    for incident in [&open, &resolved] {
-        app.listener(
-            remind_channels,
-            MonitorStillDown {
-                monitor_id: monitor.id,
-                incident_id: incident.id,
-            },
-        )
-        .await?;
-    }
+    announce(&app, EventType::MonitorDown, &monitor, Some(&open)).await?;
+    app.travel(125.minutes());
+    app.command("workflow:recover").await.assert_successful();
 
-    queue.assert_pushed_times::<SendAlert>(1);
+    queue.assert_pushed_times::<SendAlert>(2);
     queue.assert_pushed_where::<SendAlert>(|job| {
         job.alert.event == "monitor.still_down"
             && job.alert.title == "API is still down"
             && job.alert.body == "Down for 2h 5m. Unexpected status 503"
             && job.alert.incident_id == Some(open.id)
     });
+
+    update!(open {
+        resolved_at: laravel::now()
+    })
+    .await?;
+    update!(monitor {
+        status: MonitorStatus::Up
+    })
+    .await?;
+    announce(&app, EventType::MonitorUp, &monitor, Some(&open)).await?;
+    app.travel(125.minutes());
+    app.command("workflow:recover").await.assert_successful();
+
+    queue.assert_pushed_times::<SendAlert>(3);
+    queue.assert_pushed_where::<SendAlert>(|job| job.alert.event == "monitor.up");
 
     Ok(())
 }
@@ -530,6 +551,7 @@ async fn teams_ntfy_and_pagerduty_receive_the_alert_in_their_own_format(app: App
         app.job(SendAlert {
             channel_id: channel.id,
             alert: down.clone(),
+            delivery_id: None,
         })
         .await
         .assert_succeeded();
@@ -581,6 +603,7 @@ async fn a_recovery_resolves_the_pagerduty_incident_the_outage_opened(app: Appli
     app.job(SendAlert {
         channel_id: channel.id,
         alert: Alert::for_incident(&monitor, &incident)?,
+        delivery_id: None,
     })
     .await
     .assert_succeeded();
@@ -661,11 +684,7 @@ async fn a_certificate_warning_reaches_the_channels(app: Application) -> laravel
     .await?;
     let channel = NotificationChannel::factory().create().await?;
 
-    app.listener(
-        warn_channels_of_an_expiring_certificate,
-        CertificateExpiring { monitor_id: monitor.id },
-    )
-    .await?;
+    announce(&app, EventType::CertificateExpiring, &monitor, None).await?;
 
     queue.assert_pushed_times::<SendAlert>(1);
     queue.assert_pushed_where::<SendAlert>(|job| {
@@ -698,6 +717,7 @@ async fn certificate_emails_say_the_monitor_is_still_up(app: Application) -> lar
         app.job(SendAlert {
             channel_id: channel.id,
             alert,
+            delivery_id: None,
         })
         .await
         .assert_succeeded();
@@ -738,6 +758,7 @@ async fn a_renewal_resolves_the_pagerduty_warning_the_certificate_opened(app: Ap
         app.job(SendAlert {
             channel_id: channel.id,
             alert,
+            delivery_id: None,
         })
         .await
         .assert_succeeded();
@@ -794,35 +815,26 @@ async fn an_alert_that_arrives_is_noted_on_its_incident(app: Application) -> lar
     })
     .await?;
     let channel = create!(NotificationChannel::factory() { name: "Ops webhook" }).await?;
+    let delivery = queued(&channel, &incident).await?;
 
     app.job(SendAlert {
         channel_id: channel.id,
         alert: Alert::for_incident(&monitor, &incident)?,
-    })
-    .await
-    .assert_succeeded();
-    // An alert about no incident, such as a test, leaves nothing behind.
-    app.job(SendAlert {
-        channel_id: channel.id,
-        alert: Alert::test(),
+        delivery_id: Some(delivery.id),
     })
     .await
     .assert_succeeded();
 
-    let deliveries = AlertDelivery::query().get().await?;
-    assert_eq!(deliveries.len(), 1);
-    assert_eq!(deliveries[0].incident_id, incident.id);
-    assert_eq!(deliveries[0].notification_channel_id, Some(channel.id));
-    assert_eq!(deliveries[0].channel_name, "Ops webhook");
-    assert_eq!(deliveries[0].channel_kind, ChannelKind::Webhook);
-    assert_eq!(deliveries[0].event, "monitor.down");
-    assert_eq!(deliveries[0].error, None);
+    let delivery = AlertDelivery::find_or_fail(delivery.id).await?;
+    assert_eq!(delivery.status, DeliveryStatus::Sent);
+    assert_eq!(delivery.error, None);
+    assert_eq!(AlertDelivery::query().count().await?, 1);
 
     Ok(())
 }
 
 #[laravel::test]
-async fn an_alert_that_never_arrives_is_noted_without_the_channels_secret(_app: Application) -> laravel::Result<()> {
+async fn an_alert_that_never_arrives_is_noted_without_the_channels_secret(app: Application) -> laravel::Result<()> {
     let _http = client::fake().with("*", 500);
     let monitor = create!(Monitor::factory() { status: MonitorStatus::Down }).await?;
     let incident = create!(Incident {
@@ -837,23 +849,43 @@ async fn an_alert_that_never_arrives_is_noted_without_the_channels_secret(_app: 
         })
         .create()
         .await?;
+    let delivery = queued(&channel, &incident).await?;
 
-    // A test attempt does not run the job's `failed` hook, so this does what the hook does with the error.
-    let alert = Alert::for_incident(&monitor, &incident)?;
-    let error = alerts::deliver(&channel, &alert)
-        .await
-        .expect_err("the channel answers with an error");
-    alerts::record(&channel, &alert, Some(&error)).await?;
+    app.job(SendAlert {
+        channel_id: channel.id,
+        alert: Alert::for_incident(&monitor, &incident)?,
+        delivery_id: Some(delivery.id),
+    })
+    .attempt(u32::try_from(channel.retry_attempts).unwrap_or(1))
+    .await
+    .assert_failed();
 
-    let delivery = AlertDelivery::query().first_or_fail().await?;
+    let delivery = AlertDelivery::find_or_fail(delivery.id).await?;
+    assert_eq!(delivery.status, DeliveryStatus::Failed);
     let error = delivery.error.expect("the failure is kept");
     assert!(error.contains("500"), "{error}");
     assert!(!error.contains("hooks.slack.test"), "{error}");
 
     // Deleting the channel keeps what happened on the incident.
+    let name = channel.name.clone();
     channel.delete().await?;
     let delivery = AlertDelivery::query().first_or_fail().await?;
     assert_eq!(delivery.notification_channel_id, None);
+    assert_eq!(delivery.channel_name, name);
 
     Ok(())
+}
+
+async fn queued(channel: &NotificationChannel, incident: &Incident) -> laravel::Result<AlertDelivery> {
+    create!(AlertDelivery {
+        notification_channel_id: Some(channel.id),
+        channel_name: channel.name.clone(),
+        channel_kind: channel.kind,
+        incident_id: Some(incident.id),
+        event: "monitor.down",
+        kind: DeliveryKind::Alert,
+        status: DeliveryStatus::Queued,
+        created_at: laravel::now(),
+    })
+    .await
 }

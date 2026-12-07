@@ -18,6 +18,7 @@
         "menu": "Menu",
         "version": "Version {version}",
         "incidents": "Incidents",
+        "automations": "Automations",
         "logs": "Logs"
     },
     "theme": {
@@ -634,11 +635,21 @@
         "backup_bucket_reached": "The bucket accepts backups",
         "backup_bucket_failed": "Could not use the bucket",
         "monitor_check_started": "Checking {name}",
+        "automation_created": "{name} created",
+        "automation_saved": "{name} saved",
+        "automation_published": "{name} is live",
+        "automation_enabled": "{name} is on",
+        "automation_disabled": "{name} is off",
+        "automation_archived": "{name} archived",
+        "automation_restored": "The draft of {name} was restored",
+        "rule_created": "{name} created",
+        "rule_updated": "{name} saved",
+        "alerting_settings_saved": "Alerting settings saved",
         "monitors_imported": "Monitors imported: {name}"
     },
     "notifications": {
         "title": "Notifications",
-        "description": "Every enabled channel is told when a monitor goes down and when it recovers.",
+        "description": "Where alerts can go. Each monitor alerts its own channels, and automations decide who else hears about what.",
         "new": "New channel",
         "back": "Notifications",
         "sendTest": "Send test",
@@ -700,7 +711,23 @@
             "routingKeyHint": "From an Events API v2 integration on the PagerDuty service. A recovery resolves the incident again.",
             "url": "URL",
             "urlHint": "Receives a POST with the event, title, body and monitor as JSON.",
-            "enabled": "Send alerts to this channel"
+            "enabled": "Send alerts to this channel",
+            "delivery": "Delivery",
+            "deliveryDescription": "How much this channel may receive, and how hard to try.",
+            "rateLimit": "Limit how often this channel alerts",
+            "rateLimitHint": "Alerts over the limit are held, then sent as one summary when the window ends.",
+            "rateLimitBefore": "At most",
+            "rateLimitMiddle": "alerts per",
+            "rateLimitCount": "Alerts per window",
+            "rateLimitWindow": "Window",
+            "attempts": "Attempts per alert",
+            "attemptsHint": "How often one alert is tried before it counts as failed.",
+            "attemptsOne": "Try once",
+            "attemptsOther": "Try {count} times",
+            "backup": "Backup channel",
+            "backupNone": "No backup",
+            "backupHint": "Gets an alert this channel could not deliver after every attempt. An alert is passed on once: a backup's own backup is not used. Admins get an email when it happens, at most once an hour per channel.",
+            "backupEmpty": "Add another channel to use it as a backup."
         },
         "danger": {
             "delete": "Delete channel",
@@ -709,7 +736,9 @@
             "confirmDescription": "This channel will no longer receive alerts. This cannot be undone.",
             "confirm": "Delete"
         },
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "noLimit": "No limit",
+        "noLimitHint": "Every alert is sent, however many there are."
     },
     "statusPages": {
         "title": "Status pages",
@@ -1333,6 +1362,7 @@
         "apiKeys": "API keys",
         "security": "Security",
         "done": "Done",
+        "alerting": "Alerting",
         "import": "Import & export"
     },
     "onboarding": {
@@ -1420,17 +1450,36 @@
                 "ongoing": "Still down",
                 "ongoingFor": "Down for {duration} so far",
                 "noAlerts": "No alerts were recorded for this incident.",
+                "queued": {
+                    "alert": "Alert to {channel} is being sent",
+                    "reminder": "Reminder to {channel} is being sent",
+                    "recovery": "Recovery to {channel} is being sent",
+                    "escalation": "Escalation to {channel} is being sent",
+                    "lastReminder": "Last reminder to {channel} is being sent"
+                },
                 "sent": {
-                    "down": "Alert sent to {channel}",
-                    "stillDown": "Reminder sent to {channel}",
-                    "up": "Recovery sent to {channel}"
+                    "alert": "Alert sent to {channel}",
+                    "reminder": "Reminder sent to {channel}",
+                    "recovery": "Recovery sent to {channel}",
+                    "escalation": "Escalation sent to {channel}",
+                    "lastReminder": "Last reminder sent to {channel}"
                 },
                 "failed": {
-                    "down": "Alert to {channel} failed",
-                    "stillDown": "Reminder to {channel} failed",
-                    "up": "Recovery to {channel} failed"
+                    "alert": "Alert to {channel} failed",
+                    "reminder": "Reminder to {channel} failed",
+                    "recovery": "Recovery to {channel} failed",
+                    "escalation": "Escalation to {channel} failed",
+                    "lastReminder": "Last reminder to {channel} failed"
                 },
-                "failedHint": "The channel could not be reached after three tries."
+                "held": {
+                    "alert": "Alert to {channel} held back",
+                    "reminder": "Reminder to {channel} held back",
+                    "recovery": "Recovery to {channel} held back",
+                    "escalation": "Escalation to {channel} held back",
+                    "lastReminder": "Last reminder to {channel} held back"
+                },
+                "failedHint": "The channel could not be reached after all its tries.",
+                "heldHint": "An alert limit kept it back. The channel is told in a summary of what was held."
             }
         }
     },
@@ -1596,7 +1645,12 @@
             "format": "Format",
             "openIncident": "Open the incident",
             "yes": "Yes",
-            "no": "No"
+            "no": "No",
+            "backup": "Backup",
+            "reason": "Reason",
+            "limit": "Limit per hour",
+            "version": "Version",
+            "held": "Held back by"
         },
         "deleted": "deleted",
         "events": {
@@ -1616,7 +1670,9 @@
             },
             "alert": {
                 "sent": "Alert sent to {subject}",
-                "failed": "Alert to {subject} failed"
+                "failed": "Alert to {subject} failed",
+                "passed_to_backup": "{subject} could not deliver an alert and passed it to its backup",
+                "nobody_alerted": "Nobody was alerted that a monitor went down"
             },
             "monitors": {
                 "deleted": "Deleted {count} monitors",
@@ -1711,6 +1767,23 @@
             },
             "log": {
                 "downloaded": "Downloaded the log"
+            },
+            "alerting": {
+                "limit_reached": "The alert limit was reached; alerts are held back",
+                "settings_updated": "Changed the alert limits"
+            },
+            "automation": {
+                "run_failed": "Automation {subject} failed",
+                "created": "Created automation {subject}",
+                "published": "Published automation {subject}",
+                "restored": "Restored an earlier version of {subject} as its draft",
+                "enabled": "Turned on automation {subject}",
+                "disabled": "Turned off automation {subject}",
+                "archived": "Archived automation {subject}"
+            },
+            "rule": {
+                "created": "Created alert rule {subject}",
+                "updated": "Changed alert rule {subject}"
             }
         },
         "live": "Live",
@@ -1742,13 +1815,17 @@
                 "monitor": {
                     "down": "Monitor went down",
                     "still_down": "Monitor is still down",
-                    "up": "Monitor recovered"
+                    "up": "Monitor recovered",
+                    "reminders_stopped": "Reminders stopped"
                 },
                 "certificate": {
                     "expiring": "Certificate is expiring",
                     "renewed": "Certificate was renewed"
                 },
-                "test": "Test notification"
+                "test": "Test notification",
+                "alerts": {
+                    "held": "Summary of held alerts"
+                }
             },
             "role": {
                 "admin": "Admin",
@@ -1763,5 +1840,640 @@
                 "ndjson": "NDJSON"
             }
         }
+    },
+    "automations": {
+        "title": "Automations",
+        "description": "Decide who hears about an outage, when, and what happens if it lasts.",
+        "new": "New automation",
+        "newRule": "Quick rule",
+        "back": "Automations",
+        "cancel": "Cancel",
+        "columns": {
+            "automation": "Automation",
+            "version": "Version",
+            "lastRun": "Last run",
+            "runs": "7 days",
+            "enabled": "Enabled"
+        },
+        "list": {
+            "when": "{trigger} · {scope}",
+            "noTrigger": "No trigger yet",
+            "neverRan": "Has not run yet",
+            "runsHint": "Runs in the last 7 days",
+            "actions": "Actions for {name}",
+            "edit": "Edit",
+            "runs": "Runs"
+        },
+        "origin": {
+            "rule": "Quick rule"
+        },
+        "emptyList": {
+            "title": "No automations yet",
+            "description": "Without one, monitors alert only their own channels. Start with a quick rule, or build a flow that waits, escalates and reminds."
+        },
+        "silent": {
+            "title": {
+                "one": "1 monitor alerts nobody",
+                "other": "{count} monitors alert nobody"
+            },
+            "description": "No enabled automation sends anything when these go down:",
+            "more": "and {count} more",
+            "fix": "Create a rule for them"
+        },
+        "status": {
+            "draft": "Draft",
+            "live": "Live · v{version}",
+            "unpublished": "Unpublished changes",
+            "unpublishedHint": "The draft has changes that are not live yet."
+        },
+        "enabled": {
+            "on": "On",
+            "off": "Off",
+            "onHint": "Runs on new events. Turn off to pause it.",
+            "offHint": "Paused: new events do not start runs.",
+            "needsPublish": "Publish a version first, then turn it on.",
+            "toggle": "Turn {name} on or off",
+            "enable": "Turn on",
+            "disable": "Turn off",
+            "failed": "Could not turn this automation on or off."
+        },
+        "archive": {
+            "action": "Archive",
+            "title": "Archive this automation?",
+            "description": "It stops starting new runs and leaves the list. Runs already going finish, and their history stays.",
+            "confirm": "Archive"
+        },
+        "create": {
+            "title": "New automation",
+            "description": "Answer a few questions, or lay out the steps yourself on a canvas.",
+            "rule": "Quick rule",
+            "ruleDescription": "When something goes down, tell these channels. A form that reads like a sentence; no canvas.",
+            "canvas": "Start a flow",
+            "canvasHint": "Every template opens in the editor, where you can change anything.",
+            "name": "Name",
+            "namePlaceholder": "Such as Escalate checkout outages",
+            "submit": "Open in the editor"
+        },
+        "templates": {
+            "blank": {
+                "title": "Blank canvas",
+                "description": "Start from nothing and pick a trigger."
+            },
+            "down_and_up": {
+                "title": "Down and back up",
+                "description": "Alert when a monitor goes down, and tell the same people when it recovers."
+            },
+            "remind_until_resolved": {
+                "title": "Remind until resolved",
+                "description": "Alert, then keep reminding every 30 minutes until it is fixed."
+            },
+            "escalate_after": {
+                "title": "Escalate if it lasts",
+                "description": "Tell the team first; page on-call if it is still down after a while."
+            },
+            "certificate_expiring": {
+                "title": "Certificate expiring",
+                "description": "A heads-up before a TLS certificate runs out."
+            }
+        },
+        "rule": {
+            "createTitle": "New quick rule",
+            "editTitle": "Edit quick rule",
+            "description": "Click the highlighted words to change them.",
+            "name": "Name",
+            "namePlaceholder": "Such as Production outages",
+            "silentName": "Alerts for silent monitors",
+            "when": "When",
+            "goesDown": "goes down,",
+            "send": "send to",
+            "rightAway": "right away",
+            "after": "after {duration}",
+            "delayHint": "Waiting a little skips alerts for blips that fix themselves.",
+            "remindLabel": "Reminders",
+            "remindEvery": "Remind every",
+            "untilRecovers": "until it recovers,",
+            "atMost": "at most {count} times",
+            "noLimit": "with no limit",
+            "maxTimes": "Most reminders",
+            "remindOff": "One alert, no reminders.",
+            "escalateLabel": "Escalation",
+            "stillDown": "Still down after",
+            "alsoSend": "? Also send to",
+            "escalateOff": "Nobody else is told if it lasts.",
+            "recoveryLabel": "Recovery message",
+            "recoveryOn": "When it recovers, everyone who was alerted hears about it.",
+            "recoveryOff": "Nobody is told when it recovers.",
+            "openInEditor": "Open in the flow editor",
+            "savesAs": "Saved as an automation you can open in the flow editor later.",
+            "create": "Create rule",
+            "save": "Save rule",
+            "tokens": {
+                "monitors": "Which monitors",
+                "channels": "Who is told",
+                "delay": "When to send",
+                "remindEvery": "How often to remind",
+                "remindMax": "How many reminders",
+                "escalateAfter": "When to escalate",
+                "escalateTo": "Who to escalate to"
+            }
+        },
+        "editor": {
+            "back": "Back to automations",
+            "name": "Automation name",
+            "namePlaceholder": "Untitled automation",
+            "untitled": "Untitled automation",
+            "more": "More",
+            "runs": "Runs",
+            "narrow": "Editing needs a wider screen. Here you can look at the flow and turn it on or off.",
+            "rule": "A quick rule. Changes you publish here turn it into a custom automation.",
+            "ruleChanged": "Publishing these changes turns this quick rule into a custom automation.",
+            "editAsRule": "Edit as a rule"
+        },
+        "save": {
+            "saved": "Saved",
+            "pending": "Unsaved changes",
+            "saving": "Saving…",
+            "invalid": "Not saved: check the name",
+            "failed": "Not saved. Retry"
+        },
+        "publish": {
+            "button": "Publish",
+            "blocked": {
+                "one": "Fix 1 issue to publish",
+                "other": "Fix {count} issues to publish"
+            },
+            "upToDate": "The live version is the same as this draft.",
+            "failed": "Could not publish"
+        },
+        "versions": {
+            "label": "Versions",
+            "empty": "Nothing published yet.",
+            "number": "Version {version}",
+            "live": "Live",
+            "byWhen": "{name}, {time}",
+            "restore": "Restore",
+            "hint": "Restoring copies a version into the draft. Nothing goes live until you publish.",
+            "confirmTitle": "Restore version {version} into the draft?",
+            "confirmDescription": "The draft is replaced by that version. The live version stays as it is until you publish.",
+            "confirm": "Restore into draft"
+        },
+        "settings": {
+            "label": "Settings",
+            "description": "Description",
+            "descriptionPlaceholder": "What this automation is for",
+            "stopOnResolve": "Stop when the incident resolves",
+            "stopOnResolveHint": "A run ends once its monitor recovers, unless a step is waiting for exactly that.",
+            "stopOnResolvePublish": "Takes effect when you publish. Runs already under way keep what they started with.",
+            "limits": "Limits",
+            "limitsHint": "Brakes for when something goes wrong. They apply as soon as they are saved, to runs under way too. Alerts over a limit are held and summed up later.",
+            "alertsPerRun": "Limit alerts per run",
+            "alertsPerRunHint": "Later alerts in the same run are held instead of sent.",
+            "alertsPerRunBefore": "At most",
+            "alertsPerRunAfter": "alerts per run",
+            "runsPerHour": "Limit runs per hour",
+            "runsPerHourHint": "Events past the limit don't start a run and are listed as cancelled.",
+            "runsPerHourBefore": "At most",
+            "runsPerHourAfter": "runs per hour",
+            "noLimit": "No limit"
+        },
+        "issues": {
+            "none": "No issues",
+            "intro": "Publishing is blocked until these are fixed.",
+            "count": {
+                "one": "1 issue",
+                "other": "{count} issues"
+            },
+            "unknown": "Something is wrong here ({code}).",
+            "cycle": "These steps loop back on themselves.",
+            "unreachable": "Nothing leads to this step, so it never runs.",
+            "missing_targets": "Choose who this sends to.",
+            "unknown_variable": "The message uses {variable}, which this trigger does not have.",
+            "no_trigger": "Add a trigger to start the flow.",
+            "several_triggers": "A flow starts with one trigger.",
+            "empty_scope": "Pick at least one monitor, group, tag or environment.",
+            "empty_condition": "Add at least one rule to check.",
+            "unknown_channel": "A channel this sends to no longer exists.",
+            "disabled_channel": "A channel this sends to is turned off.",
+            "unknown_node": "This step is not supported any more.",
+            "invalid_node_id": "This step has an id the engine can't use. Remove it and add it again.",
+            "invalid_edge": "This connection is not allowed.",
+            "invalid_config": "Some of this step's settings are not valid.",
+            "too_many_nodes": "A flow holds at most {max} steps.",
+            "too_deep": "This path is too long; a flow goes at most {max} steps deep.",
+            "no_actions": "Nothing after the trigger sends an alert. Connect a step that does.",
+            "duplicate_node": "Two steps share the same id."
+        },
+        "view": {
+            "label": "View",
+            "canvas": "Canvas",
+            "list": "List"
+        },
+        "canvas": {
+            "addAfter": "Add a step after {handle}",
+            "insert": "Insert a step here",
+            "deleteEdge": "Remove this connection",
+            "zoomIn": "Zoom in",
+            "zoomOut": "Zoom out",
+            "resetZoom": "Zoom to 100%",
+            "fit": "Fit to screen",
+            "tidy": "Tidy up",
+            "minimap": "Minimap",
+            "undo": "Undo",
+            "redo": "Redo",
+            "shortcutHint": "{key} adds a step"
+        },
+        "clipboard": {
+            "copied": "Copied {count} steps"
+        },
+        "picker": {
+            "label": "Add a step",
+            "placeholder": "Add a step…",
+            "insert": "Insert a step…",
+            "trigger": "Choose a trigger…",
+            "empty": "No step fits here."
+        },
+        "palette": {
+            "label": "Steps",
+            "search": "Search steps",
+            "collapse": "Hide steps",
+            "expand": "Show steps",
+            "hint": "Drag onto the canvas, or click to add after the selected step",
+            "oneTrigger": "A flow has one trigger",
+            "footer": "Drag a step onto the canvas, or use + on a step to add what comes next."
+        },
+        "empty": {
+            "title": "Choose a trigger",
+            "description": "Every flow starts with the event it reacts to.",
+            "hint": "Then add steps with the + after each one."
+        },
+        "outline": {
+            "label": "Steps of this flow",
+            "branch": "If {handle}",
+            "continues": "Continues at {name}",
+            "add": "Add a step",
+            "loose": "Not connected",
+            "noTrigger": "This flow has no trigger yet. Switch to the canvas to add one."
+        },
+        "inspector": {
+            "label": "Step settings",
+            "close": "Close",
+            "triggerType": "Trigger",
+            "stepId": "The step's id; it never changes",
+            "duplicate": "Duplicate",
+            "delete": "Delete",
+            "scope": "Monitors",
+            "scopeHint": "Which monitors start this flow.",
+            "delay": "Wait for",
+            "delayHint": "The flow pauses this long, then carries on. Type 15m, 1h 30m or 2d.",
+            "timeout": "Give up after",
+            "timeoutHint": "How long to wait for the incident to resolve.",
+            "targets": "Send to",
+            "message": "Message",
+            "interval": "Remind",
+            "maxTimes": "At most",
+            "noLimit": "No limit",
+            "remindHint": "Reminders stop as soon as the incident resolves.",
+            "notifyAlertedHint": "Sends to every channel that heard about this incident so far, such as a recovery note to the people who were paged.",
+            "outcomes": {
+                "label": "Ways out",
+                "true": "Every rule matched (or any, if set so).",
+                "false": "The rules did not match.",
+                "resolved": "The incident resolved in time.",
+                "timeout": "Still down when the time ran out."
+            },
+            "intervalMonitor": "Monitor's setting",
+            "intervalCustom": "Every…",
+            "intervalMonitorHint": "Follows each monitor's own reminder interval. A monitor without reminders gets none."
+        },
+        "pickers": {
+            "search": "Search",
+            "searchIn": "Search {label}",
+            "noMatch": "Nothing matches.",
+            "nothing": "Nothing to choose from yet."
+        },
+        "scope": {
+            "label": "Which monitors",
+            "allHint": "Every monitor, including ones added later.",
+            "kinds": {
+                "all": "All",
+                "monitor": "Monitors",
+                "group": "Groups",
+                "tag": "Tags",
+                "environment": "Environments"
+            },
+            "empty": {
+                "monitor": "There are no monitors yet.",
+                "group": "There are no groups yet.",
+                "tag": "There are no tags yet.",
+                "environment": "There are no environments yet."
+            },
+            "summary": {
+                "all": "All monitors",
+                "none": "No monitors chosen",
+                "group": "Group: {names}",
+                "tag": "Tag: {names}",
+                "environment": "Environment: {names}"
+            }
+        },
+        "targets": {
+            "label": "Send to",
+            "monitorChannels": "The monitor's own channels",
+            "monitorChannelsHint": "Whatever each monitor is set to alert.",
+            "chosen": "Chosen channels",
+            "chosenHint": "The same channels for every monitor.",
+            "channels": "Channels",
+            "none": "No channels chosen",
+            "disabled": "Off",
+            "noChannels": "There are no notification channels yet.",
+            "createChannel": "Add one"
+        },
+        "duration": {
+            "none": "No time",
+            "invalid": "Type a length of time, such as 15m or 1h 30m."
+        },
+        "condition": {
+            "label": "Only carry on when",
+            "match": "Match",
+            "all": "all",
+            "any": "any",
+            "ofThese": "of these rules",
+            "joiner": {
+                "all": "and",
+                "any": "or"
+            },
+            "field": "Field",
+            "operator": "Comparison",
+            "remove": "Remove this rule",
+            "add": "Add a rule",
+            "choose": "Choose {label}…",
+            "fields": {
+                "monitor": "Monitor",
+                "group": "Group",
+                "tag": "Tag",
+                "environment": "Environment",
+                "monitor_kind": "Monitor type",
+                "down_for_seconds": "Down for"
+            },
+            "operators": {
+                "in": "is",
+                "not_in": "is not",
+                "gte": "at least",
+                "lte": "at most"
+            }
+        },
+        "message": {
+            "standard": "Sends the standard message.",
+            "customize": "Write my own",
+            "title": "Title",
+            "body": "Text",
+            "titlePlaceholder": "Leave empty for the standard title",
+            "bodyPlaceholder": "Leave empty for the standard text",
+            "hint": "Type {{ to add a value from the event, such as the monitor's name.",
+            "preview": "Preview",
+            "sample": "Preview with",
+            "examples": "Example values",
+            "standardPart": "Standard text",
+            "unknown": "This trigger has no {variable}",
+            "insertVariable": "Insert a value",
+            "reset": "Use the standard message"
+        },
+        "node": {
+            "customMessage": "Own message"
+        },
+        "categories": {
+            "trigger": "Trigger",
+            "logic": "Logic",
+            "action": "Action"
+        },
+        "nodes": {
+            "trigger": {
+                "monitor_down": {
+                    "title": "Monitor goes down",
+                    "description": "Starts when a monitor's incident opens."
+                },
+                "monitor_up": {
+                    "title": "Monitor recovers",
+                    "description": "Starts when a monitor's incident resolves."
+                },
+                "certificate_expiring": {
+                    "title": "Certificate expiring",
+                    "description": "Starts when a certificate gets close to running out."
+                },
+                "certificate_renewed": {
+                    "title": "Certificate renewed",
+                    "description": "Starts when an expiring certificate is replaced."
+                }
+            },
+            "logic": {
+                "condition": {
+                    "title": "Check a condition",
+                    "description": "Goes one way or the other depending on the monitor."
+                },
+                "delay": {
+                    "title": "Wait",
+                    "description": "Pauses for a while before the next step."
+                },
+                "wait_for_resolve": {
+                    "title": "Wait for recovery",
+                    "description": "Waits until the incident resolves, or gives up after a while."
+                }
+            },
+            "action": {
+                "notify": {
+                    "title": "Send a notification",
+                    "description": "Sends to chosen channels or the monitor's own."
+                },
+                "notify_alerted": {
+                    "title": "Tell who was alerted",
+                    "description": "Sends to every channel this incident has reached."
+                },
+                "remind": {
+                    "title": "Remind until resolved",
+                    "description": "Sends again on a schedule until the incident resolves."
+                }
+            }
+        },
+        "handles": {
+            "next": "next",
+            "true": "matches",
+            "false": "otherwise",
+            "resolved": "resolved",
+            "timeout": "timed out",
+            "failed": "failed",
+            "done": "done"
+        },
+        "summary": {
+            "andMore": "{names} and {count} more",
+            "removed": "(removed)",
+            "noRules": "No rules yet",
+            "rules": {
+                "all": "All of {count} rules",
+                "any": "Any of {count} rules"
+            },
+            "delay": "Wait {duration}",
+            "waitForResolve": "Up to {duration}",
+            "notifyAlerted": "Every channel alerted so far",
+            "remind": "{targets}, {every}, {count}×",
+            "remindForever": "{targets}, {every}",
+            "every": "every {duration}",
+            "monitorInterval": "at each monitor's interval"
+        },
+        "steps": {
+            "succeeded": "Done",
+            "skipped": "Skipped",
+            "failed": "Failed",
+            "waiting": "Waiting"
+        },
+        "output": {
+            "sent_to": "Sent to",
+            "would_send_to": "Would send to",
+            "outcome": "Outcome:",
+            "waited": "Waited",
+            "matched": "Matched:",
+            "monitor": "Monitor:",
+            "incident": "Cause:",
+            "times": "Times:",
+            "suppressed": "Held back to avoid flooding",
+            "reason": "Reason:",
+            "nobody": "nobody"
+        },
+        "test": {
+            "button": "Test",
+            "title": "Test this flow",
+            "description": "Runs the draft against an event. Nothing is sent; you see where each message would go.",
+            "event": "Event",
+            "realEvent": "Happened {time}",
+            "synthetic": "A made-up event",
+            "syntheticHint": "{trigger}, with example values",
+            "outcomes": "How waits end",
+            "outcomesHint": "A test does not wait; choose what happens instead.",
+            "run": "Run test",
+            "nothingSent": "Test runs never send notifications.",
+            "noTrigger": "Add a trigger before testing.",
+            "again": "Test again",
+            "viewing": "Showing the test run",
+            "exit": "Exit test view",
+            "failed": "The test could not run"
+        },
+        "runs": {
+            "title": "Runs of {name}",
+            "showTitle": "Run of {name}",
+            "heading": "Runs",
+            "description": "Every time this automation started, newest first.",
+            "steps": "Steps",
+            "test": "Test",
+            "openEditor": "Open the editor",
+            "ongoing": "Still going",
+            "incident": "Incident",
+            "viewIncident": "View the incident",
+            "removedStep": "A step that was removed",
+            "leftBy": "Went on by {handle}",
+            "deliveries": "Deliveries",
+            "viaBackup": "Via backup:",
+            "insteadOf": "instead of {channel}",
+            "delivery": {
+                "queued": "Sending…",
+                "sent": "Sent",
+                "failed": "Failed",
+                "held": "Held back"
+            },
+            "reason": "Stopped: {reason}",
+            "reasons": {
+                "resolved": "the incident resolved",
+                "disabled": "the automation was turned off",
+                "archived": "the automation was archived",
+                "monitor_deleted": "the monitor was deleted",
+                "step_limit": "the run reached its step limit",
+                "flow_limit": "the automation hit its runs-per-hour limit"
+            },
+            "status": {
+                "running": "Running",
+                "waiting": "Waiting",
+                "completed": "Completed",
+                "failed": "Failed",
+                "cancelled": "Cancelled"
+            },
+            "columns": {
+                "status": "Status",
+                "version": "Version",
+                "monitor": "Monitor",
+                "event": "Event",
+                "started": "Started",
+                "duration": "Duration",
+                "note": "Note"
+            },
+            "empty": {
+                "title": "No runs yet",
+                "description": "Runs show up here once a monitor this automation listens to has an event."
+            }
+        },
+        "held": {
+            "plain": "Held back: {names}",
+            "withReason": "Held back: {names} ({reason})",
+            "reasons": {
+                "channel_limit": "channel limit",
+                "flow_limit": "this automation's alert limit",
+                "global_limit": "install-wide limit"
+            }
+        }
+    },
+    "alerting": {
+        "title": "Alerting",
+        "description": "Limits that keep a noisy monitor or a runaway automation from flooding anyone.",
+        "explainer": "Alerts over a limit are held, not sent. When the window ends, each channel gets one summary, and admins are mailed if the install-wide limit is reached.",
+        "global": {
+            "title": "Install-wide limit",
+            "description": "A last brake across every channel and automation.",
+            "toggle": "Limit alerts for the whole install",
+            "toggleHint": "Once reached, every further alert this hour is held.",
+            "before": "At most",
+            "after": "alerts per hour",
+            "save": "Save",
+            "off": "No install-wide limit. Channel and automation limits still apply."
+        },
+        "usage": {
+            "title": "Last hour",
+            "sent": {
+                "one": "alert sent",
+                "other": "alerts sent"
+            },
+            "ofLimit": {
+                "one": "of {count} alert sent",
+                "other": "of {count} alerts sent"
+            },
+            "noLimit": "no install-wide limit",
+            "left": {
+                "one": "{count} left this hour",
+                "other": "{count} left this hour"
+            },
+            "trippedTitle": "The install-wide limit was reached at {time}",
+            "trippedDescription": "New alerts are held until the hour is over. Each channel then gets one summary, and admins have been mailed."
+        },
+        "held": {
+            "title": "Held in the last 24 hours",
+            "none": "Nothing was held back in the last 24 hours.",
+            "reasons": {
+                "channel_limit": "By a channel limit",
+                "flow_limit": "By an automation limit",
+                "global_limit": "By the install-wide limit"
+            }
+        },
+        "channels": {
+            "title": "Channels",
+            "description": "Each channel has its own limit, number of attempts and backup.",
+            "name": "Channel",
+            "limit": "Limit",
+            "attempts": "Attempts",
+            "backup": "Backup",
+            "noBackup": "None",
+            "backupTo": "Backup: {name}",
+            "noLimit": "No limit",
+            "perWindow": "{count} / {window}",
+            "edit": "Edit {name}",
+            "empty": "No notification channels yet."
+        }
+    },
+    "limits": {
+        "range": "Enter a whole number from {min} to {max}."
     }
 }

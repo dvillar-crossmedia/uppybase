@@ -46,6 +46,7 @@ function TooltipContent({
 /**
  * Names an icon-only control on hover and keyboard focus. The child must forward its ref and props, like
  * `Button` or a Radix trigger with `asChild`; give it an `aria-label` too, since the tooltip is not its name.
+ * Without a `label` the child renders alone.
  */
 function WithTooltip({
     label,
@@ -56,6 +57,10 @@ function WithTooltip({
     side?: React.ComponentProps<typeof TooltipPrimitive.Content>['side'];
     children: React.ReactNode;
 }) {
+    if (!label) {
+        return children;
+    }
+
     return (
         <Tooltip>
             <TooltipTrigger asChild>{children}</TooltipTrigger>

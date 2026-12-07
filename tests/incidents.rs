@@ -1,4 +1,4 @@
-use app::models::{AlertDelivery, ChannelKind, CheckResult, Incident, Monitor, User};
+use app::models::{AlertDelivery, ChannelKind, CheckResult, DeliveryKind, DeliveryStatus, Incident, Monitor, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -160,17 +160,47 @@ async fn an_incident_tells_its_story_from_the_first_failed_check_to_the_recovery
         .await?;
     }
 
-    for (minutes_ago, event, name, error) in [
-        (59, "monitor.down", "Ops email", None),
-        (58, "monitor.down", "Slack", Some("HTTP 500: channel_not_found")),
-        (30, "monitor.still_down", "Ops email", None),
-        (9, "monitor.up", "Ops email", None),
+    for (minutes_ago, event, kind, name, status, error) in [
+        (
+            59,
+            "monitor.down",
+            DeliveryKind::Alert,
+            "Ops email",
+            DeliveryStatus::Sent,
+            None,
+        ),
+        (
+            58,
+            "monitor.down",
+            DeliveryKind::Alert,
+            "Slack",
+            DeliveryStatus::Failed,
+            Some("HTTP 500: channel_not_found"),
+        ),
+        (
+            30,
+            "monitor.still_down",
+            DeliveryKind::Reminder,
+            "Ops email",
+            DeliveryStatus::Held,
+            None,
+        ),
+        (
+            9,
+            "monitor.up",
+            DeliveryKind::Recovery,
+            "Ops email",
+            DeliveryStatus::Queued,
+            None,
+        ),
     ] {
         create!(AlertDelivery {
             incident_id: incident.id,
             channel_name: name,
             channel_kind: ChannelKind::Email,
             event,
+            kind,
+            status,
             error: error.map(str::to_string),
             created_at: laravel::now().minus(minutes_ago.minutes()),
         })
@@ -194,19 +224,22 @@ async fn an_incident_tells_its_story_from_the_first_failed_check_to_the_recovery
         .equals("timeline.3.kind", "alert")
         .equals("timeline.3.event", "monitor.down")
         .equals("timeline.3.channel_name", "Ops email")
-        .equals("timeline.3.delivered", true)
-        .equals("timeline.4.delivered", false)
+        .equals("timeline.3.alert", "alert")
+        .equals("timeline.3.status", "sent")
+        .equals("timeline.4.status", "failed")
         .equals("timeline.4.error", "HTTP 500: channel_not_found")
-        .equals("timeline.5.event", "monitor.still_down")
+        .equals("timeline.5.alert", "reminder")
+        .equals("timeline.5.status", "held")
         .equals("timeline.6.kind", "recovered")
-        .equals("timeline.7.event", "monitor.up");
+        .equals("timeline.7.alert", "recovery")
+        .equals("timeline.7.status", "queued");
 
     // What a channel answered is for admins only.
     app.get(&url)
         .acting_as(&viewer)
         .await
         .assert_inertia()
-        .equals("timeline.4.delivered", false)
+        .equals("timeline.4.status", "failed")
         .equals("timeline.4.error", json!(null));
 
     Ok(())

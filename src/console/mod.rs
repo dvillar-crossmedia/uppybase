@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
 
 use crate::actions::{api_keys, backups as backup_actions, monitors, retention};
+use crate::automations::limits;
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -34,4 +35,15 @@ fn schedule(schedule: &mut Schedule) {
         .hourly()
         .on_one_runner()
         .without_overlapping_for(10.minutes());
+
+    schedule
+        .call(limits::send_due_summaries)
+        .name("send-held-alert-summaries")
+        .every_minute()
+        .on_one_runner()
+        .without_overlapping_for(10.minutes());
+
+    // A flow run whose wake-up job was lost would wait forever, and with it its reminders...
+    schedule.command("workflow:recover").every_five_minutes();
+    schedule.command("workflow:prune").daily();
 }

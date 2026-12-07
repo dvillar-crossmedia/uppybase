@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::models::{AlertDelivery, ChannelKind, CheckResult, Incident, Monitor, User};
+use crate::models::{AlertDelivery, ChannelKind, CheckResult, DeliveryKind, DeliveryStatus, Incident, Monitor, User};
 
 const LISTED: u64 = 100;
 const TIMELINE_RESULTS: u64 = 300;
@@ -33,7 +33,9 @@ enum Step {
         event: String,
         channel_name: String,
         channel_kind: ChannelKind,
-        delivered: bool,
+        /// What the alert said: the first alert, a reminder, an escalation, a recovery.
+        alert: DeliveryKind,
+        status: DeliveryStatus,
         /// Only admins get to read it, as it may quote what the channel answered.
         error: Option<String>,
     },
@@ -182,7 +184,8 @@ async fn timeline(incident: &Incident, with_errors: bool) -> laravel::Result<Vec
         event: delivery.event,
         channel_name: delivery.channel_name,
         channel_kind: delivery.channel_kind,
-        delivered: delivery.error.is_none(),
+        alert: delivery.kind,
+        status: delivery.status,
         error: delivery.error.filter(|_| with_errors),
     }));
 
