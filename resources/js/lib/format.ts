@@ -91,6 +91,16 @@ export function formatDateTime(timestamp: string): string {
     }).format(new Date(timestamp));
 }
 
+/** A moment to the minute, for readers who have no use for the second a check ran in. */
+export function formatDateMinute(timestamp: string): string {
+    return new Intl.DateTimeFormat(locale(), {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    }).format(new Date(timestamp));
+}
+
 /** The time of day, for rows that sit under a heading with their date. */
 export function formatClock(timestamp: string): string {
     return new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(
