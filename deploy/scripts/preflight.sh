@@ -8,7 +8,7 @@ podman info >/dev/null 2>&1 || die 'Podman no está disponible para este usuario
 compose version >/dev/null 2>&1 || die 'No está disponible podman compose.'
 compose --profile tools config >/dev/null 2>&1 || die 'Compose no valida; comprueba .env y el proveedor.'
 [ -n "$(value APP_KEY)" ] && [ -n "$(value POSTGRES_PASSWORD)" ] || die 'Faltan secretos de la instalación.'
-[ "$(value APP_URL)" = 'https://ssl-monitoring.cross-media.es:8501' ] || die 'APP_URL debe coincidir con la URL acordada y el puerto 8501.'
+app_domain >/dev/null
 if ss -H -ltn 'sport = :8501' | grep -q .; then
     own_id="$(compose ps -q nginx 2>/dev/null || true)"
     if [ -z "$own_id" ] || ! podman inspect --format '{{.State.Running}}' "$own_id" 2>/dev/null | grep -qx true; then

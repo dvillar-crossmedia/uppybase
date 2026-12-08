@@ -2,13 +2,58 @@
 
 Despliegue del fork de Uppybase con Keycloak nativo, Nginx y Certbot DNS de DigitalOcean, operado por el usuario `crossmedia` con Podman Compose.
 
-- URL: **https://ssl-monitoring.cross-media.es:8501**
+- URL: **https://uptime.cross-media.es:8501**
 - Proyecto Compose: `crossmedia-ssl-monitoring`, independiente del Monitoring anterior.
 - Realm: `https://auth.cross-media.es/realms/crossmedia`.
 - Cliente nuevo: `ssl-monitoring`. No modificar el cliente `monitoring` de otra aplicación.
 - Puerto publicado: únicamente TCP **8501**, por Nginx. PostgreSQL, Redis y Uppybase no publican puertos.
 - La imagen propia se construye en el servidor desde este código; no hace falta publicar una imagen en un registro.
 - No se utiliza Python del host. El compilador, los clientes PostgreSQL y Certbot viven en contenedores. El pequeño servicio de systemd de usuario solo arranca y para Compose; no usa Quadlet.
+
+## Cambio de dominio de una instalación existente
+
+La URL activa se toma del `APP_URL` del `.env` existente. Actualizar el código no cambia ese valor ni regenera secretos. El puerto continúa siendo **8501**, y se mantienen la ruta, el proyecto Compose, los volúmenes y el cliente Keycloak `ssl-monitoring`.
+
+1. Crear el DNS de `uptime.cross-media.es` hacia la misma dirección del servicio actual.
+2. Entrar en la raíz del repositorio y actualizar esta rama:
+
+```bash
+cd /opt/infrastructure/crossmedia/ssl-monitoring
+git pull --ff-only origin feat/keycloak-oidc
+```
+
+3. Emitir el certificado nuevo mientras sigue activa la URL anterior:
+
+```bash
+./deploy/scripts/certificate.sh issue --domain uptime.cross-media.es
+```
+
+El script reutiliza el token DigitalOcean guardado y pide el email de contacto. No modifica `APP_URL`. Conserva también el certificado anterior para permitir una vuelta atrás.
+
+4. En Keycloak, realm `crossmedia`, **editar el cliente existente `ssl-monitoring`**, sin reimportarlo ni cambiar el secreto. Añadir estas direcciones conservando temporalmente las antiguas:
+
+| Campo | Dirección nueva |
+| --- | --- |
+| Valid redirect URIs | `https://uptime.cross-media.es:8501/auth/keycloak/callback` |
+| Valid post logout redirect URIs | `https://uptime.cross-media.es:8501/login` |
+| Web origins | `https://uptime.cross-media.es:8501` |
+
+Poner Root URL y Home URL en `https://uptime.cross-media.es:8501` y guardar.
+
+5. Pausar temporalmente solo el monitor TLS que vigila al propio servicio, para evitar alertas del cambio de nombre.
+6. Ejecutar el cambio, sin construir ni migrar la base de datos:
+
+```bash
+./deploy/scripts/switch-domain.sh uptime.cross-media.es
+```
+
+El script comprueba primero el certificado y la configuración Nginx en un contenedor temporal. Guarda el `.env` anterior en `deploy/state/domain-changes/` con permisos privados, actualiza solamente `APP_URL` y recrea app, worker, scheduler y Nginx con la imagen existente. Comprueba HTTPS local con el nombre nuevo. Ante un fallo posterior al cambio intenta restaurar el `.env` anterior y recrear esos procesos con la URL anterior; informa si esa recuperación necesita revisión.
+
+7. Abrir **https://uptime.cross-media.es:8501** y comprobar el acceso local, el acceso Keycloak y el cierre de sesión desde una ventana privada.
+8. Cambiar a `uptime.cross-media.es`, puerto `8501`, el host del monitor TLS del propio sistema y reanudarlo. Comprobar que queda Up; los monitores de otros destinos y el canal Slack conservan su configuración.
+9. Tras confirmar el funcionamiento, retirar del cliente Keycloak las direcciones antiguas. No borrar certificados ni copias de recuperación durante la transición.
+
+El script no comprueba el DNS público ni la configuración del cliente Keycloak: ambas comprobaciones se completan con el operador antes de cambiar la URL.
 
 ## 1. Preparar el directorio y comprobar
 
@@ -50,7 +95,7 @@ Compose no fuerza `net.ipv4.ping_group_range`: el rango amplio del original pued
 
 ## 2. DNS, red y certificado
 
-Crear el registro A, y AAAA solo si se va a atender IPv6, de `ssl-monitoring.cross-media.es` hacia la dirección que alcance el servidor. Permitir TCP 8501 en el cortafuegos y las reglas de red que correspondan. Los scripts no modifican el cortafuegos, DNS, rutas ni otros servicios.
+Crear el registro A, y AAAA solo si se va a atender IPv6, de `uptime.cross-media.es` hacia la dirección que alcance el servidor. Permitir TCP 8501 en el cortafuegos y las reglas de red que correspondan. Los scripts no modifican el cortafuegos, DNS, rutas ni otros servicios.
 
 La zona DNS debe estar gestionada de forma autoritativa por DigitalOcean. Abrir la consola de DigitalOcean en el navegador, entrar en API y crear un token para Certbot con permisos de dominio **read, create, delete**. El complemento crea y elimina TXT para el desafío DNS-01. No necesita publicar el puerto 80.
 
@@ -84,7 +129,7 @@ En la primera instalación pide interactivamente el nombre, correo y contraseña
 ./scripts/status.sh
 ```
 
-Abrir en el navegador **https://ssl-monitoring.cross-media.es:8501/login** y entrar con la cuenta local. Activar su doble factor desde los ajustes de seguridad. La creación inicial ya está cerrada y `/setup` no permite crear otra cuenta.
+Abrir en el navegador **https://uptime.cross-media.es:8501/login** y entrar con la cuenta local. Activar su doble factor desde los ajustes de seguridad. La creación inicial ya está cerrada y `/setup` no permite crear otra cuenta.
 
 Los registros de las operaciones Compose se guardan en `state/logs/`, con acceso privado: el proveedor puede incluir secretos al describir comandos fallidos. No pegar esos archivos completos en chats. Los logs de acceso de Nginx están desactivados para no registrar códigos OIDC en las URLs de retorno.
 
@@ -100,10 +145,10 @@ Los registros de las operaciones Compose se guardan en `state/logs/`, con acceso
 
 | Campo | Valor |
 | --- | --- |
-| Root URL / Home URL | `https://ssl-monitoring.cross-media.es:8501` |
-| Valid redirect URI | `https://ssl-monitoring.cross-media.es:8501/auth/keycloak/callback` |
-| Valid post logout redirect URI | `https://ssl-monitoring.cross-media.es:8501/login` |
-| Web origins | `https://ssl-monitoring.cross-media.es:8501` |
+| Root URL / Home URL | `https://uptime.cross-media.es:8501` |
+| Valid redirect URI | `https://uptime.cross-media.es:8501/auth/keycloak/callback` |
+| Valid post logout redirect URI | `https://uptime.cross-media.es:8501/login` |
+| Web origins | `https://uptime.cross-media.es:8501` |
 
 8. Comprobar que los scopes **profile** y **email** están asignados y que el mapper **monitoring-groups** devuelve `groups` como lista de rutas completas, incluido en **UserInfo**. La plantilla incluye ese mapper.
 9. Comprobar que Keycloak devuelve un correo verificado para los usuarios autorizados. La integración rechaza correos no verificados; no se desactiva esta comprobación.
@@ -141,7 +186,7 @@ Entrar después con la cuenta local. No borrar ni recrear usuarios para recupera
 2. Autorizar el canal elegido y guardar su webhook en el gestor de contraseñas.
 3. En Uppybase, abrir **Alerting → Channels** (`/notifications`) y crear un canal de tipo **Slack**. Pegar allí el webhook y guardar.
 4. Ejecutar **Test** y confirmar que llega al canal correcto. Esta acción envía un mensaje real.
-5. Crear los monitores y asociar expresamente el canal. Como primer monitor puede vigilarse el TLS de `ssl-monitoring.cross-media.es` en el puerto **8501**. Añadir también los destinos HTTP/TLS acordados, sin inventar otros servicios.
+5. Crear los monitores y asociar expresamente el canal. Como primer monitor puede vigilarse el TLS de `uptime.cross-media.es` en el puerto **8501**. Añadir también los destinos HTTP/TLS acordados, sin inventar otros servicios.
 6. Probar una caída y recuperación de un objetivo controlado. Confirmar que los reintentos evitan alertas transitorias y que llegan ambos avisos.
 7. Revisar reglas y recordatorios en Alerting. Si no se quieren mensajes repetidos, dejar desactivados los recordatorios.
 

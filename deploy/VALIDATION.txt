@@ -17,3 +17,13 @@ La batería general de Uppybase se interrumpió para priorizar la primera entreg
 No se declara aprobada. No se han ejecutado despliegues en el servidor, emisiones ACME
 reales, cambios de Keycloak ni mensajes Slack. Quedan las pruebas reales de
 integración durante el despliegue guiado, usando las credenciales del operador.
+
+CAMBIO DE DOMINIO
+- 12 pruebas de scripts aprobadas, incluidas preparación del certificado sin
+  cambiar la URL, preservación de secretos y recuperación de la configuración
+  anterior ante un fallo durante el cambio.
+- Configuración comprobada con podman-compose 1.5.0 para el dominio anterior y
+  uptime.cross-media.es, manteniendo el puerto 8501.
+- Plantilla procesada con envsubst conservando las variables de petición Nginx.
+- La validación Nginx con los certificados reales se ejecutará en el servidor
+  antes del cambio mediante switch-domain.sh. No se ha cambiado el servidor.

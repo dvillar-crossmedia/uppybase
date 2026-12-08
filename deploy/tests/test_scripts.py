@@ -25,9 +25,9 @@ class DeploymentTests(unittest.TestCase):
         result = self.run_script("configure.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def run_script(self, name, *args):
+    def run_script(self, name, *args, input_text=None):
         return subprocess.run(["bash", str(self.deploy / "scripts" / name), *args], env=self.env,
-                              capture_output=True, text=True, timeout=30)
+                              capture_output=True, text=True, input=input_text, timeout=30)
 
     def fake_commands(self):
         (self.deploy / "state/secrets/digitalocean.ini").write_text("dns_digitalocean_token = test-only\n")
@@ -45,6 +45,12 @@ if 'pg_dump' in a:
     if os.environ.get('FAIL_BACKUP'): sys.exit(9)
     print('test-dump')
 if a and a[-1] == 'migrate' and os.environ.get('FAIL_MIGRATION'): sys.exit(7)
+if '--check' in a and os.environ.get('FAIL_CERT_CHECK'): sys.exit(8)
+if 'up' in a and 'app' in a and os.environ.get('FAIL_SWITCH'):
+    marker = os.environ['COMMANDS'] + '.failed'
+    if not os.path.exists(marker):
+        open(marker, 'w').close()
+        sys.exit(9)
 """)
         podman.chmod(0o755)
         for name, body in {"ss": "exit 0", "curl": "exit 0", "git": "echo test-revision"}.items():
@@ -110,6 +116,75 @@ if a and a[-1] == 'migrate' and os.environ.get('FAIL_MIGRATION'): sys.exit(7)
         self.assertFalse(any("build" in args for args in commands))
         self.assertTrue(any(args[-1:] == ["migrate"] for args in commands))
         self.assertTrue(any("up" in args and "app" in args for args in commands))
+
+    def legacy_configuration(self):
+        path = self.deploy / ".env"
+        path.write_text(path.read_text().replace("https://uptime.cross-media.es:8501", "https://ssl-monitoring.cross-media.es:8501"))
+        return path.read_bytes()
+
+    def test_domain_switch_preserves_secrets_and_uses_the_existing_image(self):
+        self.fake_commands()
+        before = self.legacy_configuration()
+        result = self.run_script("switch-domain.sh", "uptime.cross-media.es")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        expected = before.replace(b"https://ssl-monitoring.cross-media.es:8501", b"https://uptime.cross-media.es:8501")
+        actual_lines = (self.deploy / ".env").read_bytes().splitlines()
+        self.assertEqual(sorted(actual_lines), sorted(expected.splitlines()))
+        backups = list((self.deploy / "state/domain-changes").glob("*.env"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_bytes(), before)
+        commands = self.commands()
+        self.assertFalse(any("build" in args or "migrate" in args for args in commands))
+        validation = next(i for i, args in enumerate(commands) if "--check" in args)
+        serving = next(i for i, args in enumerate(commands) if "up" in args and "app" in args)
+        self.assertLess(validation, serving)
+
+    def test_failed_certificate_validation_does_not_switch_domain(self):
+        self.fake_commands()
+        before = self.legacy_configuration()
+        self.env["FAIL_CERT_CHECK"] = "1"
+        result = self.run_script("switch-domain.sh", "uptime.cross-media.es")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.deploy / ".env").read_bytes(), before)
+        self.assertFalse(any("up" in args for args in self.commands()))
+
+    def test_failed_switch_restores_the_original_configuration(self):
+        self.fake_commands()
+        before = self.legacy_configuration()
+        self.env["FAIL_SWITCH"] = "1"
+        result = self.run_script("switch-domain.sh", "uptime.cross-media.es")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.deploy / ".env").read_bytes(), before)
+        self.assertIn("Configuración anterior restaurada", result.stdout)
+
+    def test_invalid_domain_never_changes_configuration_or_runs_containers(self):
+        self.fake_commands()
+        before = self.legacy_configuration()
+        result = self.run_script("switch-domain.sh", "invalid.example/other")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.deploy / ".env").read_bytes(), before)
+        self.assertFalse(Path(self.env["COMMANDS"]).exists())
+
+    def test_new_certificate_can_be_prepared_while_the_old_url_stays_active(self):
+        self.fake_commands()
+        before = self.legacy_configuration()
+        result = self.run_script("certificate.sh", "issue", "--domain", "uptime.cross-media.es", input_text="operator@example.test\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.deploy / ".env").read_bytes(), before)
+        self.assertTrue(any("--cert-name" in args and "uptime.cross-media.es" in args for args in self.commands()))
+
+    @unittest.skipUnless(shutil.which("envsubst"), "envsubst is supplied by the Nginx image")
+    def test_nginx_template_changes_only_domain_and_preserves_request_variables(self):
+        template = (self.deploy / "nginx/default.conf.template").read_text()
+        for domain in ("ssl-monitoring.cross-media.es", "uptime.cross-media.es"):
+            env = self.env.copy()
+            env["APP_DOMAIN"] = domain
+            result = subprocess.run(["envsubst", "${APP_DOMAIN}"], input=template, env=env,
+                                    capture_output=True, text=True, check=True)
+            self.assertIn(f"server_name {domain};", result.stdout)
+            self.assertIn(f"/etc/letsencrypt/live/{domain}/fullchain.pem", result.stdout)
+            self.assertIn("proxy_set_header Host $http_host;", result.stdout)
+            self.assertIn("proxy_set_header X-Forwarded-For $remote_addr;", result.stdout)
 
 
 if __name__ == "__main__":

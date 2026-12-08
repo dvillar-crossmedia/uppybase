@@ -3,7 +3,14 @@
 source "$(dirname -- "$0")/common.sh"
 require_env
 mode="${1:-issue}"
-case "$mode" in issue|renew|test-renewal) ;; *) die 'Uso: certificate.sh [issue|renew|test-renewal]';; esac
+[ "$#" -eq 0 ] || shift
+case "$mode" in issue|renew|test-renewal) ;; *) die 'Uso: certificate.sh [issue [--domain DOMINIO]|renew|test-renewal]';; esac
+domain="$(app_domain)"
+if [ "$#" -gt 0 ]; then
+    [ "$mode" = issue ] && [ "$#" -eq 2 ] && [ "$1" = --domain ] || die 'Solo issue admite --domain DOMINIO.'
+    domain="$2"
+fi
+valid_domain "$domain" || die 'Dominio no válido.'
 mkdir -p state/secrets
 chmod 700 state/secrets
 [ ! -d state/secrets/digitalocean.ini ] || die 'digitalocean.ini debe ser un archivo privado, no un directorio.'
@@ -20,11 +27,11 @@ private_log
 if [ "$mode" = issue ]; then
     read -r -p 'Email para avisos de Lets Encrypt: ' email
     [[ "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die 'Email no válido.'
-    say 'Emitiendo certificado por DNS-01 con DigitalOcean. No se necesita abrir el puerto 80.'
+    say "Emitiendo certificado para $domain por DNS-01 con DigitalOcean."
     run_compose --profile tools run --rm --no-deps certbot certonly --non-interactive --agree-tos \
       --email "$email" --dns-digitalocean --dns-digitalocean-credentials /run/secrets/digitalocean.ini \
-      --dns-digitalocean-propagation-seconds 60 --cert-name ssl-monitoring.cross-media.es \
-      -d ssl-monitoring.cross-media.es --keep-until-expiring --deploy-hook 'touch /reload/required'
+      --dns-digitalocean-propagation-seconds 60 --cert-name "$domain" \
+      -d "$domain" --keep-until-expiring --deploy-hook 'touch /reload/required'
 elif [ "$mode" = test-renewal ]; then
     run_compose --profile tools run --rm --no-deps certbot renew --dry-run --non-interactive
 else

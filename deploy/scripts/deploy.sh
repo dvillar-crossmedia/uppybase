@@ -18,8 +18,7 @@ else
     say 'Construyendo la imagen del fork. La primera compilación puede tardar varios minutos.'
     run_compose build app
 fi
-run_compose --profile tools run --rm --no-deps --entrypoint /bin/sh certbot -c \
-  'test -s /etc/letsencrypt/live/ssl-monitoring.cross-media.es/fullchain.pem'
+check_certificate "$(app_domain)"
 say 'Deteniendo únicamente los servicios de este proyecto antes de migrar.'
 run_compose stop nginx app worker scheduler
 run_compose up -d postgres redis

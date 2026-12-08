@@ -7,7 +7,7 @@ x-runtime: &runtime
     environment:
         APP_ENV: production
         APP_DEBUG: 'false'
-        APP_URL: https://ssl-monitoring.cross-media.es:8501
+        APP_URL: ${APP_URL:?Set APP_URL in .env}
         SERVER_HOST: 0.0.0.0
         SERVER_PORT: '8000'
         INERTIA_SSR: 'false'
@@ -94,10 +94,12 @@ services:
     nginx:
         image: docker.io/library/nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
         restart: unless-stopped
+        environment:
+            APP_URL: ${APP_URL:?Set APP_URL in .env}
         ports:
             - '${HTTPS_BIND:-0.0.0.0}:8501:8501'
         volumes:
-            - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro,Z
+            - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro,Z
             - ./nginx/run.sh:/opt/run.sh:ro,Z
             - letsencrypt:/etc/letsencrypt:ro
             - reload:/reload
@@ -108,7 +110,7 @@ services:
             test:
                 [
                     CMD-SHELL,
-                    'wget -q --no-check-certificate --header="Host: ssl-monitoring.cross-media.es:8501" -O /dev/null https://127.0.0.1:8501/up',
+                    'wget -q --no-check-certificate -O /dev/null https://127.0.0.1:8501/up',
                 ]
             interval: 30s
             timeout: 5s

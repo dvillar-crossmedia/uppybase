@@ -1,8 +1,8 @@
 server {
     listen 8501 ssl default_server;
-    server_name ssl-monitoring.cross-media.es;
-    ssl_certificate /etc/letsencrypt/live/ssl-monitoring.cross-media.es/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/ssl-monitoring.cross-media.es/privkey.pem;
+    server_name ${APP_DOMAIN};
+    ssl_certificate /etc/letsencrypt/live/${APP_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${APP_DOMAIN}/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_session_cache shared:TLS:10m;
     server_tokens off;
