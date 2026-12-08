@@ -4,6 +4,8 @@
 
 # uppybase
 
+This Crossmedia fork adds native Keycloak OIDC login. The Podman Compose deployment for srv.16, including Nginx HTTPS on port 8501, DigitalOcean DNS-01 Certbot renewal and operator scripts, is documented in [deploy/srv16/README.md](deploy/srv16/README.md). Local login remains available for emergency access.
+
 Open-source uptime monitoring that runs on your own server. uppybase checks your websites, servers and scheduled jobs, tells you when one of them stops working, and shows the people who depend on them how things stand.
 
 Your monitors, results and credentials stay in your own database. There is no hosted version and no telemetry.

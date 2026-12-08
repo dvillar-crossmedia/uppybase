@@ -54,3 +54,27 @@ pub async fn identify_api_key(auth: Auth<ApiKey>, request: Request, next: Next) 
 
     Ok(next.run(request).await)
 }
+
+#[middleware]
+pub async fn enforce_keycloak_session(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
+    if let Ok(session) = request.session()
+        && let Some(user) = auth.user().await?
+        && user.oidc_subject.is_some()
+    {
+        let config = laravel::config().section::<crate::config::keycloak::Keycloak>().clone();
+        let valid = config.enabled
+            && session
+                .get::<String>(crate::http::handlers::keycloak_sessions::ISSUER)
+                .as_deref()
+                == Some(config.issuer.as_str())
+            && user.oidc_issuer.as_deref() == Some(config.issuer.as_str())
+            && session
+                .get::<i64>(crate::http::handlers::keycloak_sessions::EXPIRY)
+                .is_some_and(|expires| expires > laravel::now().timestamp().as_second());
+        if !valid {
+            auth.logout().await?;
+            return Ok(redirect!(crate::http::handlers::sessions::create).into_response());
+        }
+    }
+    Ok(next.run(request).await)
+}

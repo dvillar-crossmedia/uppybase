@@ -40,6 +40,7 @@ pub fn configure() -> ApplicationBuilder {
                 .prepend(SecurityHeaders);
 
             middleware.web(|web| {
+                web.append(crate::http::middleware::enforce_keycloak_session);
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })

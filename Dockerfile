@@ -12,6 +12,7 @@ RUN npm run build
 
 # Release binary. Cache mounts keep the registry and compiled dependencies between builds.
 FROM rust:1.100-slim-trixie AS binary
+ARG CARGO_BUILD_JOBS=2
 WORKDIR /app
 ENV CARGO_BUILD_BUILD_DIR=/app/target \
     CARGO_PROFILE_RELEASE_STRIP=symbols
@@ -24,7 +25,7 @@ COPY resources/openapi.json ./resources/openapi.json
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/app/target \
-    cargo build --release --locked \
+    cargo build --release --locked --jobs ${CARGO_BUILD_JOBS} \
     && cp target/release/uppybase /usr/local/bin/uppybase
 
 FROM debian:trixie-slim

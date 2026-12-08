@@ -72,6 +72,7 @@ macro_rules! events {
 }
 
 events! {
+    KeycloakUserCreated => "user.keycloak_created", Team, Info;
     MonitorDown => "monitor.down", Check, Error;
     MonitorRecovered => "monitor.recovered", Check, Info;
     CertificateExpiring => "certificate.expiring", Check, Warning;

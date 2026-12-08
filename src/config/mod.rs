@@ -1,6 +1,7 @@
 pub mod backups;
 mod cors;
 mod database;
+pub mod keycloak;
 pub mod mail;
 pub mod monitoring;
 pub mod proxies;

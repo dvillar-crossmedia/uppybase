@@ -23,6 +23,9 @@ pub async fn update(
     Authenticated(mut user): Authenticated<User>,
     Valid(form): Valid<ProfileChange>,
 ) -> laravel::Result<Redirect> {
+    if user.oidc_subject.is_some() {
+        laravel::abort!(403, "Manage your name and email in Keycloak.");
+    }
     // An open invitation for the address could no longer be accepted once someone has it...
     if form.email != user.email {
         Invitation::query()

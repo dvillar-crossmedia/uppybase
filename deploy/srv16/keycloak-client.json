@@ -1,0 +1,41 @@
+{
+    "clientId": "ssl-monitoring",
+    "name": "SSL Monitoring",
+    "description": "Native OIDC login for the Crossmedia Uppybase fork",
+    "enabled": true,
+    "protocol": "openid-connect",
+    "publicClient": false,
+    "clientAuthenticatorType": "client-secret",
+    "standardFlowEnabled": true,
+    "implicitFlowEnabled": false,
+    "directAccessGrantsEnabled": false,
+    "serviceAccountsEnabled": false,
+    "fullScopeAllowed": false,
+    "rootUrl": "https://ssl-monitoring.cross-media.es:8501",
+    "baseUrl": "https://ssl-monitoring.cross-media.es:8501",
+    "redirectUris": ["https://ssl-monitoring.cross-media.es:8501/auth/keycloak/callback"],
+    "webOrigins": ["https://ssl-monitoring.cross-media.es:8501"],
+    "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "id.token.signed.response.alg": "RS256",
+        "post.logout.redirect.uris": "https://ssl-monitoring.cross-media.es:8501/login",
+        "access.token.lifespan": "300"
+    },
+    "defaultClientScopes": ["profile", "email"],
+    "optionalClientScopes": [],
+    "protocolMappers": [
+        {
+            "name": "monitoring-groups",
+            "protocol": "openid-connect",
+            "protocolMapper": "oidc-group-membership-mapper",
+            "consentRequired": false,
+            "config": {
+                "claim.name": "groups",
+                "full.path": "true",
+                "id.token.claim": "true",
+                "access.token.claim": "true",
+                "userinfo.token.claim": "true"
+            }
+        }
+    ]
+}

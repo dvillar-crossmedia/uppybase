@@ -29,6 +29,9 @@ pub async fn index() -> laravel::Result<Page> {
 }
 
 pub async fn update(mut user: User, Valid(form): Valid<RoleChange>) -> laravel::Result<Redirect> {
+    if user.oidc_subject.is_some() {
+        laravel::abort!(403, "Manage this user's role through Keycloak groups.");
+    }
     if user.is_admin() && form.role != Role::Admin && is_last_admin(&user).await? {
         invalid!(role => "There must be at least one admin.");
     }

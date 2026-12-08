@@ -32,7 +32,8 @@ pub async fn create() -> laravel::Result<Response> {
         return Ok(redirect!(setup::create).into_response());
     }
 
-    Ok(inertia::render("auth/Login", props! {}).into_response())
+    let keycloak_enabled = laravel::config().section::<crate::config::keycloak::Keycloak>().enabled;
+    Ok(inertia::render("auth/Login", props! { keycloak_enabled }).into_response())
 }
 
 pub async fn store(auth: Auth<User>, session: Session, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
@@ -46,6 +47,12 @@ pub async fn store(auth: Auth<User>, session: Session, login: ValidRequest<Login
         record_failure(&login.email, ip).await?;
         invalid!(email => "These credentials do not match our records.");
     };
+
+    if user.oidc_subject.is_some() {
+        rate_limit::hit(&key, LOGIN_LIMIT).await?;
+        record_failure(&login.email, ip).await?;
+        invalid!(email => "Use Keycloak to sign in to this account.");
+    }
 
     // The counter is only cleared once the second step succeeds, so knowing the password doesn't reset it...
     if user.has_two_factor() {
@@ -61,13 +68,18 @@ pub async fn store(auth: Auth<User>, session: Session, login: ValidRequest<Login
     Ok(Redirect::intended(dashboard::show, ()))
 }
 
-pub async fn destroy(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {
+pub async fn destroy(auth: Auth<User>, session: Session, inertia: Inertia) -> laravel::Result<Response> {
+    let keycloak_login = session.has(crate::http::handlers::keycloak_sessions::ISSUER);
     logs::record(Event::SignedOut).await?;
     auth.logout().await?;
 
     inertia.clear_history();
 
-    Ok(redirect!(create))
+    let config = laravel::config().section::<crate::config::keycloak::Keycloak>().clone();
+    if keycloak_login && config.enabled && config.issuer.starts_with("https://") {
+        return Ok(inertia::location(config.logout_url()?).into_response());
+    }
+    Ok(redirect!(create).into_response())
 }
 
 /// The address that was typed is only kept when it is someone's: people now and then type their password there.

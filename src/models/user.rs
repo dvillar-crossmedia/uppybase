@@ -19,6 +19,10 @@ pub struct User {
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
     #[serde(skip)]
+    pub oidc_issuer: Option<String>,
+    #[serde(skip)]
+    pub oidc_subject: Option<String>,
+    #[serde(skip)]
     pub password: PasswordHash,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,

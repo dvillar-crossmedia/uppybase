@@ -1,4 +1,5 @@
 pub mod backup_bucket;
+pub mod keycloak;
 pub mod mail_providers;
 pub mod mailer;
 pub mod postgres;

@@ -1,5 +1,6 @@
 mod backups;
 mod rebuild_rollups;
+mod setup_admin;
 
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};

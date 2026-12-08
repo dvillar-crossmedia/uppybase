@@ -21,3 +21,6 @@ install.sh
 Dockerfile
 .dockerignore
 *.md
+
+# Operator secrets and deployment state never belong in the build context.
+/deploy

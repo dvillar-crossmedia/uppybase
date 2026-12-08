@@ -26,6 +26,7 @@ pub mod heartbeats;
 pub mod incidents;
 pub mod invitation_resends;
 pub mod invitations;
+pub mod keycloak_sessions;
 pub mod log_exports;
 pub mod logs;
 pub mod mail_settings;

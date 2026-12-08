@@ -34,7 +34,8 @@
             "password": "Password",
             "remember": "Keep me logged in",
             "submit": "Log in",
-            "forgot": "Forgot your password?"
+            "forgot": "Forgot your password?",
+            "keycloak": "Continue with Keycloak"
         },
         "setup": {
             "title": "Welcome to uppybase",
@@ -1782,7 +1783,8 @@
             "rule": {
                 "created": "Created alert rule {subject}",
                 "updated": "Changed alert rule {subject}"
-            }
+            },
+            "user.keycloak_created": "Keycloak user created"
         },
         "live": "Live",
         "kinds": {

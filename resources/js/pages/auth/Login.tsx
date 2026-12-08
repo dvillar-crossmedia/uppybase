@@ -7,12 +7,17 @@ import { Label } from '@/components/ui/label';
 import { AuthLayout } from '@/layouts/auth-layout';
 import { t } from '@/lib/i18n';
 
-export default function Login() {
+export default function Login({ keycloak_enabled = false }: { keycloak_enabled?: boolean }) {
     const expired = (usePage().flash as { twoFactorExpired?: boolean } | undefined)?.twoFactorExpired === true;
 
     return (
         <AuthLayout title={t('auth.login.title')} description={t('auth.login.description')}>
             <Head title={t('auth.login.title')} />
+            {keycloak_enabled && (
+                <Button asChild className="mb-5 w-full">
+                    <a href="/auth/keycloak">{t('auth.login.keycloak')}</a>
+                </Button>
+            )}
             {expired && (
                 <p
                     role="status"

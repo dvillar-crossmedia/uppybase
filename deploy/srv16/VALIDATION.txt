@@ -1,0 +1,19 @@
+VALIDACIÓN LOCAL — 8 DE DICIEMBRE DE 2026
+
+- 21 pruebas Rust específicas aprobadas: Keycloak, firmas y claims de tokens,
+  sesiones locales y creación privada del administrador.
+- Revisión Rust de la biblioteca con Clippy y warnings como errores aprobada.
+- 5 pruebas de scripts aprobadas: conservar secretos, orden de migraciones,
+  parada tras fallo y copia previa incluso con PostgreSQL inicialmente parado.
+- Tipos, formato, lint y construcción de la interfaz aprobados.
+- Sintaxis de shell y ShellCheck aprobados.
+- Configuración comprobada con podman-compose 1.5.0, incluido el perfil tools.
+- Imagen completa del fork construida localmente en ARM64; el servidor construirá
+  la suya de forma nativa.
+- Nginx probado con TLS local, cabeceras de proxy y recarga automática.
+- Complemento dns-digitalocean comprobado en la imagen Certbot v5.10.0.
+
+La batería general de Uppybase se interrumpió para priorizar la primera entrega.
+No se declara aprobada. No se han ejecutado despliegues en srv.16, emisiones ACME
+reales, cambios de Keycloak ni mensajes Slack. Quedan las pruebas reales de
+integración durante el despliegue guiado, usando las credenciales del operador.

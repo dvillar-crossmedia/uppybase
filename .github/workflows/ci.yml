@@ -13,6 +13,18 @@ concurrency:
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+    deployment:
+        name: Deployment scripts
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+            - name: Check shell syntax
+              run: |
+                  for script in deploy/srv16/scripts/*.sh; do bash -n "$script"; done
+                  sh -n deploy/srv16/nginx/run.sh
+            - name: Test configuration and migration failure behavior
+              run: python3 -m unittest discover -s deploy/srv16/tests -v
+
     rust:
         name: Rust
         runs-on: ubuntu-latest

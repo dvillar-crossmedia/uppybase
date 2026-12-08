@@ -20,6 +20,15 @@ use crate::http::middleware::{identify_user, require_admin};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
+        route
+            .get("/auth/keycloak", crate::http::handlers::keycloak_sessions::create)
+            .middleware(Throttle::per_minute(10).bucket("keycloak-login"));
+        route
+            .get(
+                "/auth/keycloak/callback",
+                crate::http::handlers::keycloak_sessions::store,
+            )
+            .middleware(Throttle::per_minute(20).bucket("keycloak-callback"));
         route.get("/login", sessions::create);
         route.post("/login", sessions::store);
         route.get("/two-factor-challenge", two_factor_challenges::create);
