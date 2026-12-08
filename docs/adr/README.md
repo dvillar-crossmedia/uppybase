@@ -33,3 +33,4 @@ A line marked **To confirm** holds a reason that was reconstructed from the code
 | [0011](0011-imports-convert-to-the-own-format.md) | Imports from other tools convert to the own format first | Accepted |
 | [0012](0012-alerts-are-sent-by-automations.md) | Alerts are sent by automations, one recorded delivery per channel | Accepted |
 | [0013](0013-native-keycloak-login.md) | Native Keycloak identities remain distinct from local accounts | Accepted in Crossmedia fork |
+| [0014](0014-rootless-podman-ping-settings.md) | Rootless deployment does not override the ICMP group range | Accepted in Crossmedia fork |

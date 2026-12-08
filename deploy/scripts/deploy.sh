@@ -1,11 +1,23 @@
 #!/usr/bin/env bash
 # shellcheck source=common.sh
 source "$(dirname -- "$0")/common.sh"
+case "${1:-}" in
+    '') [ "$#" -eq 0 ] || die 'Uso: scripts/deploy.sh [--skip-build]' ;;
+    --skip-build) [ "$#" -eq 1 ] || die 'Uso: scripts/deploy.sh [--skip-build]' ;;
+    *) die 'Uso: scripts/deploy.sh [--skip-build]' ;;
+esac
 "$DEPLOY_DIR/scripts/preflight.sh"
 require_dns_credentials
 private_log
-say 'Construyendo la imagen del fork. La primera compilación puede tardar varios minutos.'
-run_compose build app
+if [ "${1:-}" = --skip-build ]; then
+    image="$(value UPPYBASE_IMAGE)"
+    [ -n "$image" ] || die 'Falta UPPYBASE_IMAGE en .env.'
+    podman image exists "$image" || die 'No existe la imagen local. Ejecuta el despliegue sin --skip-build.'
+    say 'Reutilizando la imagen local ya construida.'
+else
+    say 'Construyendo la imagen del fork. La primera compilación puede tardar varios minutos.'
+    run_compose build app
+fi
 run_compose --profile tools run --rm --no-deps --entrypoint /bin/sh certbot -c \
   'test -s /etc/letsencrypt/live/ssl-monitoring.cross-media.es/fullchain.pem'
 say 'Deteniendo únicamente los servicios de este proyecto antes de migrar.'

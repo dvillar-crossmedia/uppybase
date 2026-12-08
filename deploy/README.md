@@ -46,6 +46,8 @@ Revisar el resultado antes de continuar. `configure.sh` genera secretos con perm
 
 La construcción inicial compila Rust y la interfaz: reservar tiempo, memoria y espacio. El Dockerfile limita Rust a dos trabajos paralelos; se pueden usar menos con `podman compose build --build-arg CARGO_BUILD_JOBS=1 app`. No se impone ningún cambio de recursos al resto de servicios del servidor.
 
+Compose no fuerza `net.ipv4.ping_group_range`: el rango amplio del original puede impedir que Podman rootless cree incluso el contenedor de migración. Los monitores ping requieren una validación independiente de los permisos ICMP del entorno antes de usarlos; las migraciones y comprobaciones HTTP/TLS no necesitan ese ajuste.
+
 ## 2. DNS, red y certificado
 
 Crear el registro A, y AAAA solo si se va a atender IPv6, de `ssl-monitoring.cross-media.es` hacia la dirección que alcance el servidor. Permitir TCP 8501 en el cortafuegos y las reglas de red que correspondan. Los scripts no modifican el cortafuegos, DNS, rutas ni otros servicios.
@@ -65,6 +67,14 @@ No ejecutar repetidamente emisiones para depurar fallos: revisar primero el regi
 ```bash
 ./scripts/deploy.sh
 ```
+
+Si una corrección afecta solo al despliegue y la imagen ya terminó de construirse correctamente, se puede reanudar sin compilar:
+
+```bash
+./scripts/deploy.sh --skip-build
+```
+
+Esta opción exige que la imagen configurada exista localmente. Tras cambios de código o de versión, ejecutar el despliegue normal para reconstruirla.
 
 El script construye la imagen propia, comprueba el certificado, detiene solo los procesos de este proyecto y arranca PostgreSQL y Redis. Si encuentra una base existente hace una copia, aunque PostgreSQL estuviera parado antes de iniciar el script, y ejecuta la migración antes de servir tráfico. Si una migración falla, deja esos procesos detenidos para revisar el error; no intenta revertir ni borrar la base.
 

@@ -25,8 +25,8 @@ class DeploymentTests(unittest.TestCase):
         result = self.run_script("configure.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def run_script(self, name):
-        return subprocess.run(["bash", str(self.deploy / "scripts" / name)], env=self.env,
+    def run_script(self, name, *args):
+        return subprocess.run(["bash", str(self.deploy / "scripts" / name), *args], env=self.env,
                               capture_output=True, text=True, timeout=30)
 
     def fake_commands(self):
@@ -100,6 +100,16 @@ if a and a[-1] == 'migrate' and os.environ.get('FAIL_MIGRATION'): sys.exit(7)
         result = self.run_script("deploy.sh")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(any(args[-1:] == ["migrate"] for args in self.commands()))
+
+    def test_skip_build_reuses_the_local_image_and_continues_migration(self):
+        self.fake_commands()
+        result = self.run_script("deploy.sh", "--skip-build")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = self.commands()
+        self.assertTrue(any(args[:2] == ["image", "exists"] for args in commands))
+        self.assertFalse(any("build" in args for args in commands))
+        self.assertTrue(any(args[-1:] == ["migrate"] for args in commands))
+        self.assertTrue(any("up" in args and "app" in args for args in commands))
 
 
 if __name__ == "__main__":
