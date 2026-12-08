@@ -42,7 +42,7 @@ services:
     app:
         <<: *runtime
         build:
-            context: ../..
+            context: ..
             dockerfile: Dockerfile
 
     worker:

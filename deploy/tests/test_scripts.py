@@ -18,7 +18,7 @@ class DeploymentTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        self.deploy = self.root / "deploy" / "srv16"
+        self.deploy = self.root / "deploy"
         shutil.copytree(SOURCE, self.deploy, ignore=shutil.ignore_patterns("state", ".env", "__pycache__"))
         self.env = os.environ.copy()
         self.env["COMMANDS"] = str(self.root / "commands.jsonl")

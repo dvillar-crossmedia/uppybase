@@ -20,10 +20,10 @@ jobs:
             - uses: actions/checkout@v7
             - name: Check shell syntax
               run: |
-                  for script in deploy/srv16/scripts/*.sh; do bash -n "$script"; done
-                  sh -n deploy/srv16/nginx/run.sh
+                  for script in deploy/scripts/*.sh; do bash -n "$script"; done
+                  sh -n deploy/nginx/run.sh
             - name: Test configuration and migration failure behavior
-              run: python3 -m unittest discover -s deploy/srv16/tests -v
+              run: python3 -m unittest discover -s deploy/tests -v
 
     rust:
         name: Rust

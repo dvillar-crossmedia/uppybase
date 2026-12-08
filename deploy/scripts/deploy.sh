@@ -24,5 +24,5 @@ if [ "$users" = 0 ]; then
     compose --profile tools run --rm --no-deps app setup:admin
 fi
 "$DEPLOY_DIR/scripts/start.sh"
-git -C ../.. rev-parse HEAD > state/deployed-source
+git -C .. rev-parse HEAD > state/deployed-source
 say 'Despliegue terminado. Verifica los servicios con scripts/status.sh.'

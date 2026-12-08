@@ -1,4 +1,4 @@
-# SSL Monitoring en srv.16
+# SSL Monitoring
 
 Despliegue del fork de Uppybase con Keycloak nativo, Nginx y Certbot DNS de DigitalOcean, operado por el usuario `crossmedia` con Podman Compose.
 
@@ -12,18 +12,26 @@ Despliegue del fork de Uppybase con Keycloak nativo, Nginx y Certbot DNS de Digi
 
 ## 1. Preparar el directorio y comprobar
 
-Ejecutar en el srv.16 como `crossmedia`, sin `sudo`. La ruta de este proyecto es distinta a la del Monitoring existente. No reutilizar sus volúmenes o `.env`.
+Ejecutar en el servidor como `crossmedia`, sin `sudo`. La ruta de este proyecto es distinta a la del Monitoring existente. No reutilizar sus volúmenes o `.env`.
 
 ```bash
 mkdir -p /opt/infrastructure/crossmedia/ssl-monitoring
 ```
 
 ```bash
+ls -la /opt/infrastructure/crossmedia/ssl-monitoring
+```
+
+Si la carpeta contiene archivos, detenerse aquí y revisar su contenido antes de clonar. No vaciarla ni copiar encima. Si ya hay una copia Git, comprobar su repositorio, rama y cambios locales antes de actualizarla. El comando siguiente solo corresponde a una carpeta vacía o que todavía no existe.
+
+Ejecutar cada comando por separado y detenerse si falla.
+
+```bash
 git clone --branch feat/keycloak-oidc https://github.com/dvillar-crossmedia/uppybase.git /opt/infrastructure/crossmedia/ssl-monitoring
 ```
 
 ```bash
-cd /opt/infrastructure/crossmedia/ssl-monitoring/deploy/srv16
+cd /opt/infrastructure/crossmedia/ssl-monitoring/deploy
 ```
 
 ```bash
@@ -40,7 +48,7 @@ La construcción inicial compila Rust y la interfaz: reservar tiempo, memoria y 
 
 ## 2. DNS, red y certificado
 
-Crear el registro A, y AAAA solo si se va a atender IPv6, de `ssl-monitoring.cross-media.es` hacia la dirección que alcance el srv.16. Permitir TCP 8501 en el cortafuegos y las reglas de red que correspondan. Los scripts no modifican el cortafuegos, DNS, rutas ni otros servicios.
+Crear el registro A, y AAAA solo si se va a atender IPv6, de `ssl-monitoring.cross-media.es` hacia la dirección que alcance el servidor. Permitir TCP 8501 en el cortafuegos y las reglas de red que correspondan. Los scripts no modifican el cortafuegos, DNS, rutas ni otros servicios.
 
 La zona DNS debe estar gestionada de forma autoritativa por DigitalOcean. Abrir la consola de DigitalOcean en el navegador, entrar en API y crear un token para Certbot con permisos de dominio **read, create, delete**. El complemento crea y elimina TXT para el desafío DNS-01. No necesita publicar el puerto 80.
 
@@ -185,4 +193,4 @@ Antes de actualizar, crear copia y registrar la revisión instalada. Incorporar 
 
 ## Verificación antes de dar el sistema por operativo
 
-Pruebas locales de código y configuración no sustituyen la comprobación en srv.16. Confirmar allí HTTPS válido, certificado y renovación DNS-01, los tres perfiles de acceso Keycloak, logout, Slack de prueba/caída/recuperación, persistencia tras reinicio y restauración en un proyecto aislado sin alertas reales. No se han ejecutado cambios en el servidor ni en el realm desde el desarrollo de este fork.
+Pruebas locales de código y configuración no sustituyen la comprobación en el servidor. Confirmar allí HTTPS válido, certificado y renovación DNS-01, los tres perfiles de acceso Keycloak, logout, Slack de prueba/caída/recuperación, persistencia tras reinicio y restauración en un proyecto aislado sin alertas reales. No se han ejecutado cambios en el servidor ni en el realm desde el desarrollo de este fork.
