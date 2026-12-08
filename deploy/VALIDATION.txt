@@ -27,3 +27,18 @@ CAMBIO DE DOMINIO
 - Plantilla procesada con envsubst conservando las variables de petición Nginx.
 - La validación Nginx con los certificados reales se ejecutará en el servidor
   antes del cambio mediante switch-domain.sh. No se ha cambiado el servidor.
+
+SEPARACIÓN DEL CÓDIGO Y LOS DATOS — 8 DE DICIEMBRE DE 2026
+- 18 pruebas de scripts aprobadas con procesos Podman simulados y copias reales
+  de archivos temporales: compatibilidad con volúmenes anteriores, comprobación
+  sin escrituras, preservación de secretos y enlaces, parada antes de copiar,
+  rechazo de destinos ocupados y recuperación tras fallos de copia o conteos.
+- Compose nuevo y de transición validados con podman-compose 1.5.0, perfil tools,
+  los nueve servicios y montajes externos para datos y configuración. Los logs
+  de contenedores se configuran también bajo el directorio persistente.
+- Sintaxis shell, ShellCheck y git diff --check aprobados.
+- No se ha reconstruido la aplicación ni ejecutado la migración real. No hay
+  motor local Podman en ejecución; la copia con los UID/GID del servidor, SELinux,
+  el arranque desde bind mounts y el renombrado se comprobarán con el operador.
+- La guía conserva los volúmenes originales para recuperación y separa el
+  traslado de datos del renombrado del código y del cambio de arranque.

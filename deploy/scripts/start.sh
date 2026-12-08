@@ -3,6 +3,7 @@
 source "$(dirname -- "$0")/common.sh"
 require_env
 require_dns_credentials
+prepare_app_storage
 private_log
 check_certificate "$(app_domain)"
 say 'Iniciando PostgreSQL y Redis.'

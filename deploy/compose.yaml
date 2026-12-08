@@ -3,7 +3,7 @@ name: crossmedia-ssl-monitoring
 x-runtime: &runtime
     image: ${UPPYBASE_IMAGE:-localhost/crossmedia-uppybase:0.4.1-keycloak}
     restart: unless-stopped
-    env_file: .env
+    env_file: ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/.env
     environment:
         APP_ENV: production
         APP_DEBUG: 'false'
@@ -21,7 +21,7 @@ x-runtime: &runtime
         SESSION_SAME_SITE: lax
         TRUSTED_PROXIES: '*'
     volumes:
-        - storage:/app/storage
+        - ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/app-storage:/app/storage:z
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     depends_on: [postgres, redis]
@@ -29,21 +29,31 @@ x-runtime: &runtime
 x-certbot: &certbot
     image: docker.io/certbot/dns-digitalocean:v5.10.0
     volumes:
-        - letsencrypt:/etc/letsencrypt
-        - acme-work:/var/lib/letsencrypt
-        - acme-logs:/var/log/letsencrypt
-        - reload:/reload
-        - ./state/secrets/digitalocean.ini:/run/secrets/digitalocean.ini:ro,z
+        - ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/letsencrypt:/etc/letsencrypt:z
+        - ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/certbot/work:/var/lib/letsencrypt:z
+        - ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/certbot/logs:/var/log/letsencrypt:z
+        - ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/certbot/reload:/reload:z
+        - ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/secrets/digitalocean.ini:/run/secrets/digitalocean.ini:ro,z
     security_opt: [no-new-privileges:true]
 
 services:
     app:
+        logging:
+            driver: k8s-file
+            options:
+                path: ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/logs/containers/app.log
+                max-size: '10mb'
         <<: *runtime
         build:
             context: ..
             dockerfile: Dockerfile
 
     worker:
+        logging:
+            driver: k8s-file
+            options:
+                path: ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/logs/containers/worker.log
+                max-size: '10mb'
         <<: *runtime
         command: queue:work --concurrency=8
         stop_grace_period: 2m
@@ -51,12 +61,22 @@ services:
             disable: true
 
     scheduler:
+        logging:
+            driver: k8s-file
+            options:
+                path: ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/logs/containers/scheduler.log
+                max-size: '10mb'
         <<: *runtime
         command: schedule:work
         healthcheck:
             disable: true
 
     migrate:
+        logging:
+            driver: k8s-file
+            options:
+                path: ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/logs/containers/migrate.log
+                max-size: '10mb'
         <<: *runtime
         profiles: [tools]
         restart: 'no'
@@ -65,6 +85,11 @@ services:
             disable: true
 
     postgres:
+        logging:
+            driver: k8s-file
+            options:
+                path: ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/logs/containers/postgres.log
+                max-size: '10mb'
         image: docker.io/library/postgres:18-alpine
         restart: unless-stopped
         environment:
@@ -72,7 +97,7 @@ services:
             POSTGRES_DB: uppybase
             POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/configure.sh}
         volumes:
-            - postgres:/var/lib/postgresql
+            - ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/postgres:/var/lib/postgresql:Z
         healthcheck:
             test: [CMD-SHELL, pg_isready -U uppybase -d uppybase]
             interval: 5s
@@ -80,11 +105,16 @@ services:
             retries: 20
 
     redis:
+        logging:
+            driver: k8s-file
+            options:
+                path: ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/logs/containers/redis.log
+                max-size: '10mb'
         image: docker.io/library/redis:8-alpine
         restart: unless-stopped
         command: redis-server --appendonly yes
         volumes:
-            - redis:/data
+            - ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/redis:/data:Z
         healthcheck:
             test: [CMD, redis-cli, ping]
             interval: 5s
@@ -92,6 +122,11 @@ services:
             retries: 20
 
     nginx:
+        logging:
+            driver: k8s-file
+            options:
+                path: ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/logs/containers/nginx.log
+                max-size: '10mb'
         image: docker.io/library/nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
         restart: unless-stopped
         environment:
@@ -101,8 +136,8 @@ services:
         volumes:
             - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro,Z
             - ./nginx/run.sh:/opt/run.sh:ro,Z
-            - letsencrypt:/etc/letsencrypt:ro
-            - reload:/reload
+            - ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/letsencrypt:/etc/letsencrypt:ro,z
+            - ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/certbot/reload:/reload:z
         entrypoint: [/bin/sh, /opt/run.sh]
         depends_on: [app]
         security_opt: [no-new-privileges:true]
@@ -117,10 +152,20 @@ services:
             retries: 5
 
     certbot:
+        logging:
+            driver: k8s-file
+            options:
+                path: ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/logs/containers/certbot.log
+                max-size: '10mb'
         <<: *certbot
         profiles: [tools]
 
     certbot-renew:
+        logging:
+            driver: k8s-file
+            options:
+                path: ${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}/logs/containers/certbot-renew.log
+                max-size: '10mb'
         <<: *certbot
         restart: unless-stopped
         entrypoint: [/bin/sh, -c]
@@ -147,12 +192,3 @@ services:
             timeout: 5s
             retries: 3
             start_period: 5m
-
-volumes:
-    postgres:
-    redis:
-    storage:
-    letsencrypt:
-    acme-work:
-    acme-logs:
-    reload:

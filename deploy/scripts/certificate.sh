@@ -11,18 +11,18 @@ if [ "$#" -gt 0 ]; then
     domain="$2"
 fi
 valid_domain "$domain" || die 'Dominio no válido.'
-mkdir -p state/secrets
-chmod 700 state/secrets
-[ ! -d state/secrets/digitalocean.ini ] || die 'digitalocean.ini debe ser un archivo privado, no un directorio.'
-if [ ! -s state/secrets/digitalocean.ini ]; then
+mkdir -p "$STATE_DIR/secrets"
+chmod 700 "$STATE_DIR/secrets"
+[ ! -d "$STATE_DIR/secrets/digitalocean.ini" ] || die 'digitalocean.ini debe ser un archivo privado, no un directorio.'
+if [ ! -s "$STATE_DIR/secrets/digitalocean.ini" ]; then
     [ "$mode" = issue ] || die 'Falta el archivo privado digitalocean.ini.'
     read -r -s -p 'Token API de DigitalOcean (no se mostrará): ' token
     printf '\n'
     [ -n "$token" ] && [[ "$token" =~ ^[A-Za-z0-9_-]+$ ]] || die 'Token vacío o con formato no válido.'
-    printf 'dns_digitalocean_token = %s\n' "$token" > state/secrets/digitalocean.ini
+    printf 'dns_digitalocean_token = %s\n' "$token" > "$STATE_DIR/secrets/digitalocean.ini"
     unset token
 fi
-chmod 600 state/secrets/digitalocean.ini
+chmod 600 "$STATE_DIR/secrets/digitalocean.ini"
 private_log
 if [ "$mode" = issue ]; then
     read -r -p 'Email para avisos de Lets Encrypt: ' email

@@ -14,10 +14,10 @@ private_log
 say 'Comprobando el certificado y Nginx antes de cambiar la URL.'
 check_certificate "$target"
 run_compose run --rm --no-deps -e "APP_URL=$new_url" --entrypoint /bin/sh nginx /opt/run.sh --check
-mkdir -p state/domain-changes
-chmod 700 state/domain-changes
-backup="$DEPLOY_DIR/state/domain-changes/$(date -u +%Y%m%dT%H%M%SZ)-$$.env"
-cp .env "$backup"
+mkdir -p "$STATE_DIR/domain-changes"
+chmod 700 "$STATE_DIR/domain-changes"
+backup="$STATE_DIR/domain-changes/$(date -u +%Y%m%dT%H%M%SZ)-$$.env"
+cp "$ENV_FILE" "$backup"
 chmod 600 "$backup"
 switched=no
 rollback() {
@@ -26,7 +26,7 @@ rollback() {
     if [ "$result" -ne 0 ] && [ "$switched" = yes ]; then
         set +e
         say "El cambio ha fallado. Restaurando $current_url."
-        if cp "$backup" .env \
+        if cp "$backup" "$ENV_FILE" \
           && compose up -d app worker scheduler >> "$OPERATOR_LOG" 2>&1 \
           && compose up -d --force-recreate nginx >> "$OPERATOR_LOG" 2>&1; then
             say "Configuración anterior restaurada. Comprueba el acceso en $current_url."

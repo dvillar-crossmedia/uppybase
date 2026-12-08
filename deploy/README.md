@@ -1,4 +1,4 @@
-# SSL Monitoring
+# Uptime
 
 Despliegue del fork de Uppybase con Keycloak nativo, Nginx y Certbot DNS de DigitalOcean, operado por el usuario `crossmedia` con Podman Compose.
 
@@ -10,15 +10,91 @@ Despliegue del fork de Uppybase con Keycloak nativo, Nginx y Certbot DNS de Digi
 - La imagen propia se construye en el servidor desde este código; no hace falta publicar una imagen en un registro.
 - No se utiliza Python del host. El compilador, los clientes PostgreSQL y Certbot viven en contenedores. El pequeño servicio de systemd de usuario solo arranca y para Compose; no usa Quadlet.
 
+## Ubicación del código y los datos
+
+| Contenido | Ruta en el servidor |
+| --- | --- |
+| Código recuperable desde Git | `/opt/infrastructure/crossmedia/uptime` |
+| Configuración privada y claves | `/storage/crossmedia/uptime/.env` |
+| PostgreSQL y Redis | `/storage/crossmedia/uptime/postgres`, `redis` |
+| Archivos de aplicación y copias programadas | `/storage/crossmedia/uptime/app-storage` |
+| Certificados y cuenta ACME | `/storage/crossmedia/uptime/letsencrypt` |
+| Trabajo, registros y recarga de Certbot | `/storage/crossmedia/uptime/certbot` |
+| Token DigitalOcean | `/storage/crossmedia/uptime/secrets/digitalocean.ini` |
+| Copias manuales y archivos de migraciones | `/storage/crossmedia/uptime/backups`, `migrations` |
+| Registros privados y de contenedores | `/storage/crossmedia/uptime/logs` |
+
+Los scripts leen siempre el `.env` externo. Para operaciones Compose manuales usar `./scripts/compose.sh` desde `deploy/`: añade las rutas de configuración correctas y funciona también durante la transición. No ejecutar `configure.sh` para migrar una instalación existente. Las imágenes y la caché de Podman se pueden reconstruir; sus directorios internos no se trasladan. Los registros nuevos de contenedores usan archivos en `logs/containers/`, con límite de 10 MB por contenedor.
+
+La ruta de datos predeterminada es `/storage/crossmedia/uptime`. `UPTIME_STATE_DIR` permite cambiarla antes de ejecutar los scripts; debe ser absoluta y estar fuera del código. No cambiarla entre operaciones de una misma instalación. Si se usa otra ruta, mantenerla también en el servicio de arranque.
+
+## Migrar la instalación existente y renombrar el código
+
+Esta operación conserva URL, puerto **8501**, cliente Keycloak **ssl-monitoring**, grupos, claves, monitores, canales y política de copias. Se mantiene el identificador Compose **crossmedia-ssl-monitoring** para reconocer los contenedores existentes. `compose.legacy.yaml` sirve exclusivamente para la transición y la recuperación de los volúmenes anteriores.
+
+### Primera fase: comprobar, sin detener servicios
+
+Como `crossmedia`, desde el directorio actual:
+
+```bash
+cd /opt/infrastructure/crossmedia/ssl-monitoring
+git pull --ff-only origin feat/keycloak-oidc
+./deploy/scripts/migrate-storage.sh --check
+```
+
+Revisar las siete rutas de origen, los tamaños y el espacio disponible. El destino debe estar vacío y no tener una configuración previa. No se crea ni se copia nada en esta fase. Si hubo un intento anterior fallido, revisar sus archivos antes de reintentar; el script se niega a mezclar datos parciales.
+
+### Segunda fase: trasladar los datos
+
+Prever una interrupción durante la copia y la comprobación. Pausar temporalmente el monitor que vigila al propio servicio para evitar avisos de esa interrupción. Como `crossmedia`, con el código todavía en su ubicación anterior:
+
+```bash
+./deploy/scripts/migrate-storage.sh --apply
+./deploy/scripts/enable-startup.sh
+./deploy/scripts/status.sh
+```
+
+El script detiene primero web, worker, scheduler, Nginx y renovación. Guarda un dump de PostgreSQL, su catálogo, los conteos de monitores/canales/usuarios y una copia de la configuración. Después detiene PostgreSQL y Redis, copia los siete volúmenes conservando permisos y propietarios mediante `podman unshare`, y compara todos los archivos antes de arrancar desde las rutas nuevas. También guarda los registros anteriores de contenedores.
+
+Comprueba PostgreSQL, Redis, HTTPS, los mismos conteos y que el `.env` no cambió. Tras el éxito, traslada el `.env` y `state/` antiguos al archivo privado `migrations/<fecha>/legacy-code/`, fuera del código. Los volúmenes originales siguen intactos para recuperación. Ante un fallo intenta reactivar los servicios desde esos volúmenes y conserva los archivos de origen. Un marcador de fallo hace que los scripts continúen seleccionando la instalación antigua. Revisar el resultado y el registro privado antes de cualquier nuevo intento.
+
+Abrir **https://uptime.cross-media.es:8501**, comprobar la entrada por Keycloak, monitores e historial, canal Slack y configuración de copias. Reanudar el monitor del propio servicio al finalizar. No borrar los volúmenes originales hasta completar las comprobaciones y acordar su retirada.
+
+### Tercera fase: renombrar la carpeta del código
+
+Una vez comprobado el traslado, detener los servicios como `crossmedia`:
+
+```bash
+/opt/infrastructure/crossmedia/ssl-monitoring/deploy/scripts/compose.sh stop
+```
+
+Desde la cuenta con permisos administrativos, sin sobrescribir un destino existente:
+
+```bash
+sudo test ! -e /opt/infrastructure/crossmedia/uptime && sudo mv -T /opt/infrastructure/crossmedia/ssl-monitoring /opt/infrastructure/crossmedia/uptime
+```
+
+Después volver a una sesión de `crossmedia` y ejecutar:
+
+```bash
+cd /opt/infrastructure/crossmedia/uptime/deploy
+./scripts/enable-startup.sh
+./scripts/start.sh
+./scripts/status.sh
+systemctl --user is-enabled crossmedia-ssl-monitoring.service
+```
+
+Esto actualiza el servicio de usuario y recrea Nginx para que sus montajes de archivos de Git utilicen la carpeta nueva. El resto de datos ya se encuentra en `/storage/crossmedia/uptime`. Comprobar de nuevo el acceso en el navegador. La copia de recuperación local no protege frente a perder el servidor; el destino externo sigue pendiente.
+
 ## Cambio de dominio de una instalación existente
 
-La URL activa se toma del `APP_URL` del `.env` existente. Actualizar el código no cambia ese valor ni regenera secretos. El puerto continúa siendo **8501**, y se mantienen la ruta, el proyecto Compose, los volúmenes y el cliente Keycloak `ssl-monitoring`.
+La URL activa se toma del `APP_URL` del `.env` existente. Actualizar el código no cambia ese valor ni regenera secretos. El puerto continúa siendo **8501**, y se mantienen las rutas de datos, el proyecto Compose y el cliente Keycloak `ssl-monitoring`.
 
 1. Crear el DNS de `uptime.cross-media.es` hacia la misma dirección del servicio actual.
 2. Entrar en la raíz del repositorio y actualizar esta rama:
 
 ```bash
-cd /opt/infrastructure/crossmedia/ssl-monitoring
+cd /opt/infrastructure/crossmedia/uptime
 git pull --ff-only origin feat/keycloak-oidc
 ```
 
@@ -47,7 +123,7 @@ Poner Root URL y Home URL en `https://uptime.cross-media.es:8501` y guardar.
 ./deploy/scripts/switch-domain.sh uptime.cross-media.es
 ```
 
-El script comprueba primero el certificado y la configuración Nginx en un contenedor temporal. Guarda el `.env` anterior en `deploy/state/domain-changes/` con permisos privados, actualiza solamente `APP_URL` y recrea app, worker, scheduler y Nginx con la imagen existente. Comprueba HTTPS local con el nombre nuevo. Ante un fallo posterior al cambio intenta restaurar el `.env` anterior y recrear esos procesos con la URL anterior; informa si esa recuperación necesita revisión.
+El script comprueba primero el certificado y la configuración Nginx en un contenedor temporal. Guarda el `.env` anterior en `/storage/crossmedia/uptime/domain-changes/` con permisos privados, actualiza solamente `APP_URL` y recrea app, worker, scheduler y Nginx con la imagen existente. Comprueba HTTPS local con el nombre nuevo. Ante un fallo posterior al cambio intenta restaurar el `.env` anterior y recrear esos procesos con la URL anterior; informa si esa recuperación necesita revisión.
 
 7. Abrir **https://uptime.cross-media.es:8501** y comprobar el acceso local, el acceso Keycloak y el cierre de sesión desde una ventana privada.
 8. Cambiar a `uptime.cross-media.es`, puerto `8501`, el host del monitor TLS del propio sistema y reanudarlo. Comprobar que queda Up; los monitores de otros destinos y el canal Slack conservan su configuración.
@@ -60,11 +136,11 @@ El script no comprueba el DNS público ni la configuración del cliente Keycloak
 Ejecutar en el servidor como `crossmedia`, sin `sudo`. La ruta de este proyecto es distinta a la del Monitoring existente. No reutilizar sus volúmenes o `.env`.
 
 ```bash
-mkdir -p /opt/infrastructure/crossmedia/ssl-monitoring
+mkdir -p /opt/infrastructure/crossmedia/uptime
 ```
 
 ```bash
-ls -la /opt/infrastructure/crossmedia/ssl-monitoring
+ls -la /opt/infrastructure/crossmedia/uptime
 ```
 
 Si la carpeta contiene archivos, detenerse aquí y revisar su contenido antes de clonar. No vaciarla ni copiar encima. Si ya hay una copia Git, comprobar su repositorio, rama y cambios locales antes de actualizarla. El comando siguiente solo corresponde a una carpeta vacía o que todavía no existe.
@@ -72,11 +148,11 @@ Si la carpeta contiene archivos, detenerse aquí y revisar su contenido antes de
 Ejecutar cada comando por separado y detenerse si falla.
 
 ```bash
-git clone --branch feat/keycloak-oidc https://github.com/dvillar-crossmedia/uppybase.git /opt/infrastructure/crossmedia/ssl-monitoring
+git clone --branch feat/keycloak-oidc https://github.com/dvillar-crossmedia/uppybase.git /opt/infrastructure/crossmedia/uptime
 ```
 
 ```bash
-cd /opt/infrastructure/crossmedia/ssl-monitoring/deploy
+cd /opt/infrastructure/crossmedia/uptime/deploy
 ```
 
 ```bash
@@ -89,7 +165,7 @@ cd /opt/infrastructure/crossmedia/ssl-monitoring/deploy
 
 Revisar el resultado antes de continuar. `configure.sh` genera secretos con permisos privados y se niega a sobrescribir una configuración existente. `preflight.sh` no instala ni inicia servicios. Comprueba Podman, el proveedor Compose, la configuración, espacio y el puerto. El puerto está por encima de 1024 y es compatible con publicación rootless sin cambiar el límite de puertos del host.
 
-La construcción inicial compila Rust y la interfaz: reservar tiempo, memoria y espacio. El Dockerfile limita Rust a dos trabajos paralelos; se pueden usar menos con `podman compose build --build-arg CARGO_BUILD_JOBS=1 app`. No se impone ningún cambio de recursos al resto de servicios del servidor.
+La construcción inicial compila Rust y la interfaz: reservar tiempo, memoria y espacio. El Dockerfile limita Rust a dos trabajos paralelos; se pueden usar menos con `./scripts/compose.sh build --build-arg CARGO_BUILD_JOBS=1 app`. No se impone ningún cambio de recursos al resto de servicios del servidor.
 
 Compose no fuerza `net.ipv4.ping_group_range`: el rango amplio del original puede impedir que Podman rootless cree incluso el contenedor de migración. Los monitores ping requieren una validación independiente de los permisos ICMP del entorno antes de usarlos; las migraciones y comprobaciones HTTP/TLS no necesitan ese ajuste.
 
@@ -103,7 +179,7 @@ La zona DNS debe estar gestionada de forma autoritativa por DigitalOcean. Abrir 
 ./scripts/certificate.sh
 ```
 
-El script pide el token sin mostrarlo y el email de contacto de Let's Encrypt. El token se guarda únicamente en `state/secrets/digitalocean.ini`, con permisos 600. La imagen utilizada es `docker.io/certbot/dns-digitalocean:v5.10.0`.
+El script pide el token sin mostrarlo y el email de contacto de Let's Encrypt. El token se guarda únicamente en `/storage/crossmedia/uptime/secrets/digitalocean.ini`, con permisos 600. La imagen utilizada es `docker.io/certbot/dns-digitalocean:v5.10.0`.
 
 No ejecutar repetidamente emisiones para depurar fallos: revisar primero el registro privado que indica el script. Si la zona está en otro proveedor, el token no permitirá completar DNS-01.
 
@@ -131,7 +207,7 @@ En la primera instalación pide interactivamente el nombre, correo y contraseña
 
 Abrir en el navegador **https://uptime.cross-media.es:8501/login** y entrar con la cuenta local. Activar su doble factor desde los ajustes de seguridad. La creación inicial ya está cerrada y `/setup` no permite crear otra cuenta.
 
-Los registros de las operaciones Compose se guardan en `state/logs/`, con acceso privado: el proveedor puede incluir secretos al describir comandos fallidos. No pegar esos archivos completos en chats. Los logs de acceso de Nginx están desactivados para no registrar códigos OIDC en las URLs de retorno.
+Los registros de las operaciones Compose se guardan en `/storage/crossmedia/uptime/logs/`, con acceso privado: el proveedor puede incluir secretos al describir comandos fallidos. No pegar esos archivos completos en chats. Los logs de acceso de Nginx están desactivados para no registrar códigos OIDC en las URLs de retorno.
 
 ## 4. Crear grupos y cliente en Keycloak
 
@@ -158,7 +234,7 @@ Los registros de las operaciones Compose se guardan en `state/logs/`, con acceso
 ./scripts/keycloak-enable.sh
 ```
 
-El script pide las rutas de grupos y el secreto de forma privada. Activa Keycloak en `.env` y recrea únicamente los procesos de Uppybase y Nginx.
+El script pide las rutas de grupos y el secreto de forma privada. Activa Keycloak en `/storage/crossmedia/uptime/.env` y recrea únicamente los procesos de Uppybase y Nginx.
 
 Mantener abierta la sesión local de emergencia y abrir una ventana privada del navegador. Entrar en la URL de Uppybase y pulsar **Continue with Keycloak**. Comprobar:
 
@@ -228,7 +304,7 @@ El servicio se habilita para el próximo inicio; los contenedores ya arrancados 
 ./scripts/backup.sh
 ```
 
-Se guarda un dump de PostgreSQL y el `.env` asociado en `state/backups/`, con permisos privados. Es una copia local: conservar ambos **cifrados fuera del servidor**. La política y el destino externo se configurarán cuando se acuerden. La aplicación permite programar copias en **Settings → Backups**. La pérdida de `APP_KEY` impide recuperar los secretos cifrados. No regenerar `APP_KEY` ni cambiar la contraseña de una base ya inicializada.
+Se guarda un dump de PostgreSQL y el `.env` asociado en `/storage/crossmedia/uptime/backups/`, con permisos privados. Es una copia local: conservar ambos **cifrados fuera del servidor**. La política acordada es una copia diaria a las **04:00, Europe/Madrid**, conservando **14 copias**, por ahora solo en local. Configurar y comprobar la programación en **Settings → Backups**; se conserva en PostgreSQL al migrar. Las copias de la aplicación están bajo `app-storage/`; los dumps manuales de este script tienen su propio directorio y no reciben esa retención automáticamente. Wasabi se configurará más adelante. La pérdida de `APP_KEY` impide recuperar los secretos cifrados. No regenerar `APP_KEY` ni cambiar la contraseña de una base ya inicializada.
 
 Para restaurar la instalación, con la misma `APP_KEY` y la versión de código correspondiente al dump:
 
@@ -244,7 +320,7 @@ El script exige el `.env` asociado junto al dump y la confirmación escrita `RES
 
 Antes de actualizar, crear copia y registrar la revisión instalada. Incorporar únicamente una revisión revisada del fork; no usar `reset --hard` ni actualizar a ciegas desde el original. Después ejecutar `deploy.sh`, que aplica migraciones hacia delante. Si una migración cambia el esquema, volver al binario anterior requiere restaurar su copia: no hay migraciones inversas.
 
-**No ejecutar `podman compose down -v`: elimina los volúmenes.** `state/deployed-source` registra el commit desplegado. Los scripts no eliminan copias antiguas ni cambian una política de retención sin configurarla.
+**No ejecutar `podman compose down -v`: elimina los volúmenes.** `/storage/crossmedia/uptime/deployed-source` registra el commit desplegado. Los scripts no eliminan copias antiguas ni cambian una política de retención sin configurarla.
 
 ## Verificación antes de dar el sistema por operativo
 

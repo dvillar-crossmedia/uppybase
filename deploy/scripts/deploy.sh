@@ -8,6 +8,7 @@ case "${1:-}" in
 esac
 "$DEPLOY_DIR/scripts/preflight.sh"
 require_dns_credentials
+prepare_app_storage
 private_log
 if [ "${1:-}" = --skip-build ]; then
     image="$(value UPPYBASE_IMAGE)"
@@ -35,5 +36,5 @@ if [ "$users" = 0 ]; then
     compose --profile tools run --rm --no-deps app setup:admin
 fi
 "$DEPLOY_DIR/scripts/start.sh"
-git -C .. rev-parse HEAD > state/deployed-source
+git -C "$CODE_DIR" rev-parse HEAD > "$STATE_DIR/deployed-source"
 say 'Despliegue terminado. Verifica los servicios con scripts/status.sh.'

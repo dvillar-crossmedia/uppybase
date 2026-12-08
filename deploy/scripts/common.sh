@@ -1,12 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 DEPLOY_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+CODE_DIR="$(cd -- "$DEPLOY_DIR/.." && pwd)"
+PERSIST_DIR="${UPTIME_STATE_DIR:-/storage/crossmedia/uptime}"
+[[ "$PERSIST_DIR" = /* ]] || { printf 'UPTIME_STATE_DIR debe ser una ruta absoluta.\n' >&2; exit 1; }
+case "$PERSIST_DIR/" in "$CODE_DIR/"*) printf 'Los datos deben estar fuera del código.\n' >&2; exit 1;; esac
+export UPTIME_STATE_DIR="$PERSIST_DIR"
+STATE_DIR="$PERSIST_DIR"
+ENV_FILE="$PERSIST_DIR/.env"
+COMPOSE_FILE="$DEPLOY_DIR/compose.yaml"
+LEGACY_DEPLOYMENT=no
+if [ -f "$DEPLOY_DIR/.env" ] && { [ ! -f "$ENV_FILE" ] || [ -f "$PERSIST_DIR/.migration-in-progress" ] || [ -f "$PERSIST_DIR/.migration-failed" ]; }; then
+    LEGACY_DEPLOYMENT=yes
+    STATE_DIR="$DEPLOY_DIR/state"
+    ENV_FILE="$DEPLOY_DIR/.env"
+    COMPOSE_FILE="$DEPLOY_DIR/compose.legacy.yaml"
+fi
+export UPTIME_LEGACY_ENV_FILE="$ENV_FILE" UPTIME_LEGACY_STATE_DIR="$STATE_DIR"
 cd "$DEPLOY_DIR"
 umask 077
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 say() { printf '\n%s\n' "$*"; }
-compose() { podman compose -f "$DEPLOY_DIR/compose.yaml" "$@"; }
-value() { sed -n "s/^$1=//p" .env | tail -n 1; }
+compose() { podman compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"; }
+value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
 valid_domain() { [[ "$1" =~ ^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]]; }
 app_domain() {
     local url domain
@@ -21,11 +37,20 @@ check_certificate() {
     run_compose --profile tools run --rm --no-deps --entrypoint /bin/sh certbot -c \
       'test -s "/etc/letsencrypt/live/$1/fullchain.pem" && test -s "/etc/letsencrypt/live/$1/privkey.pem"' sh "$1"
 }
-require_env() { [ -f .env ] || die 'Ejecuta primero scripts/configure.sh'; }
-require_dns_credentials() { [ -f state/secrets/digitalocean.ini ] || die 'Ejecuta primero scripts/certificate.sh para preparar las credenciales y el certificado.'; }
+require_env() { [ -f "$ENV_FILE" ] || die 'Falta la configuración privada. Ejecuta scripts/configure.sh para una instalación nueva.'; }
+require_dns_credentials() { [ -f "$STATE_DIR/secrets/digitalocean.ini" ] || die 'Ejecuta primero scripts/certificate.sh para preparar las credenciales y el certificado.'; }
+prepare_app_storage() {
+    [ "$LEGACY_DEPLOYMENT" = no ] || return 0
+    [ ! -f "$PERSIST_DIR/.app-storage-ready" ] || return 0
+    mkdir -p "$PERSIST_DIR/app-storage"
+    [ -z "$(ls -A "$PERSIST_DIR/app-storage")" ] || die 'Hay datos de aplicación sin inicializar; revisa la migración antes de arrancar.'
+    cp -a "$CODE_DIR/storage/." "$PERSIST_DIR/app-storage/"
+    podman unshare chown -R 10001:0 "$PERSIST_DIR/app-storage"
+    touch "$PERSIST_DIR/.app-storage-ready"
+}
 private_log() {
-    mkdir -p state/logs
-    OPERATOR_LOG="$DEPLOY_DIR/state/logs/$(date -u +%Y%m%dT%H%M%SZ)-$$.log"
+    mkdir -p "$STATE_DIR/logs"
+    OPERATOR_LOG="$STATE_DIR/logs/$(date -u +%Y%m%dT%H%M%SZ)-$$.log"
     : > "$OPERATOR_LOG"
     chmod 600 "$OPERATOR_LOG"
 }
@@ -35,13 +60,13 @@ run_compose() {
 set_value() {
     local name="$1" replacement="$2" line
     local temporary
-    temporary="$(mktemp "$DEPLOY_DIR/.env.XXXXXX")"
+    temporary="$(mktemp "$(dirname -- "$ENV_FILE")/.env.XXXXXX")"
     while IFS= read -r line || [ -n "$line" ]; do
         case "$line" in "$name="*) ;; *) printf '%s\n' "$line";; esac
-    done < .env > "$temporary"
+    done < "$ENV_FILE" > "$temporary"
     printf '%s=%s\n' "$name" "$replacement" >> "$temporary"
     chmod 600 "$temporary"
-    mv "$temporary" .env
+    mv "$temporary" "$ENV_FILE"
 }
 wait_database() {
     local attempt

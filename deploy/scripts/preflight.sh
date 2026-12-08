@@ -18,7 +18,7 @@ fi
 say "Entorno: $(hostname) / usuario $(id -un)"
 podman --version
 say 'Comprobación correcta. No se han iniciado ni instalado servicios.'
-df -h "$DEPLOY_DIR"
+df -h "$DEPLOY_DIR" "$STATE_DIR"
 if command -v loginctl >/dev/null; then
     say "Linger del usuario: $(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || true)"
 fi

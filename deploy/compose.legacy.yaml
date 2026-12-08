@@ -1,0 +1,158 @@
+name: crossmedia-ssl-monitoring
+
+x-runtime: &runtime
+    image: ${UPPYBASE_IMAGE:-localhost/crossmedia-uppybase:0.4.1-keycloak}
+    restart: unless-stopped
+    env_file: ${UPTIME_LEGACY_ENV_FILE:?Set legacy env file}
+    environment:
+        APP_ENV: production
+        APP_DEBUG: 'false'
+        APP_URL: ${APP_URL:?Set APP_URL in .env}
+        SERVER_HOST: 0.0.0.0
+        SERVER_PORT: '8000'
+        INERTIA_SSR: 'false'
+        DATABASE_URL: postgres://uppybase:${POSTGRES_PASSWORD:?Run scripts/configure.sh}@postgres:5432/uppybase
+        REDIS_URL: redis://redis:6379
+        QUEUE_CONNECTION: redis
+        CACHE_STORE: redis
+        SESSION_DRIVER: redis
+        SESSION_ENCRYPT: 'true'
+        SESSION_SECURE_COOKIE: 'true'
+        SESSION_SAME_SITE: lax
+        TRUSTED_PROXIES: '*'
+    volumes:
+        - storage:/app/storage
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on: [postgres, redis]
+
+x-certbot: &certbot
+    image: docker.io/certbot/dns-digitalocean:v5.10.0
+    volumes:
+        - letsencrypt:/etc/letsencrypt
+        - acme-work:/var/lib/letsencrypt
+        - acme-logs:/var/log/letsencrypt
+        - reload:/reload
+        - ${UPTIME_LEGACY_STATE_DIR:?Set legacy state directory}/secrets/digitalocean.ini:/run/secrets/digitalocean.ini:ro,z
+    security_opt: [no-new-privileges:true]
+
+services:
+    app:
+        <<: *runtime
+        build:
+            context: ..
+            dockerfile: Dockerfile
+
+    worker:
+        <<: *runtime
+        command: queue:work --concurrency=8
+        stop_grace_period: 2m
+        healthcheck:
+            disable: true
+
+    scheduler:
+        <<: *runtime
+        command: schedule:work
+        healthcheck:
+            disable: true
+
+    migrate:
+        <<: *runtime
+        profiles: [tools]
+        restart: 'no'
+        command: migrate --force
+        healthcheck:
+            disable: true
+
+    postgres:
+        image: docker.io/library/postgres:18-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_USER: uppybase
+            POSTGRES_DB: uppybase
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/configure.sh}
+        volumes:
+            - postgres:/var/lib/postgresql
+        healthcheck:
+            test: [CMD-SHELL, pg_isready -U uppybase -d uppybase]
+            interval: 5s
+            timeout: 5s
+            retries: 20
+
+    redis:
+        image: docker.io/library/redis:8-alpine
+        restart: unless-stopped
+        command: redis-server --appendonly yes
+        volumes:
+            - redis:/data
+        healthcheck:
+            test: [CMD, redis-cli, ping]
+            interval: 5s
+            timeout: 5s
+            retries: 20
+
+    nginx:
+        image: docker.io/library/nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+        restart: unless-stopped
+        environment:
+            APP_URL: ${APP_URL:?Set APP_URL in .env}
+        ports:
+            - '${HTTPS_BIND:-0.0.0.0}:8501:8501'
+        volumes:
+            - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro,Z
+            - ./nginx/run.sh:/opt/run.sh:ro,Z
+            - letsencrypt:/etc/letsencrypt:ro
+            - reload:/reload
+        entrypoint: [/bin/sh, /opt/run.sh]
+        depends_on: [app]
+        security_opt: [no-new-privileges:true]
+        healthcheck:
+            test:
+                [
+                    CMD-SHELL,
+                    'wget -q --no-check-certificate -O /dev/null https://127.0.0.1:8501/up',
+                ]
+            interval: 30s
+            timeout: 5s
+            retries: 5
+
+    certbot:
+        <<: *certbot
+        profiles: [tools]
+
+    certbot-renew:
+        <<: *certbot
+        restart: unless-stopped
+        entrypoint: [/bin/sh, -c]
+        command:
+            - |
+                trap 'exit 0' TERM INT
+                while :; do
+                  if certbot renew --non-interactive --deploy-hook 'touch /reload/required'; then
+                    date -u +%s > /reload/last-check
+                    rm -f /reload/failed
+                  else
+                    touch /reload/failed
+                  fi
+                  sleep 43200 &
+                  wait $$!
+                done
+        healthcheck:
+            test:
+                [
+                    CMD-SHELL,
+                    'test -f /reload/last-check && test ! -f /reload/failed && test $$(($$(date +%s) - $$(cat /reload/last-check))) -lt 90000',
+                ]
+            interval: 60s
+            timeout: 5s
+            retries: 3
+            start_period: 5m
+
+volumes:
+    postgres:
+    redis:
+    storage:
+    letsencrypt:
+    acme-work:
+    acme-logs:
+    reload:

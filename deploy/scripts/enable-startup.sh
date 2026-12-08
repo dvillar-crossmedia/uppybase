@@ -19,7 +19,8 @@ Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=$DEPLOY_DIR
 ExecStart=$DEPLOY_DIR/scripts/start.sh
-ExecStop=/usr/bin/podman compose -f $DEPLOY_DIR/compose.yaml stop
+Environment=UPTIME_STATE_DIR=$PERSIST_DIR
+ExecStop=$DEPLOY_DIR/scripts/compose.sh stop
 TimeoutStartSec=600
 TimeoutStopSec=180
 
